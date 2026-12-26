@@ -411,7 +411,7 @@
       return;
     }
     root.innerHTML = '<div class="shell">' + renderHeader(data) + renderRibbon(data) +
-      '<main><section class="hero">' + renderAllocation(data) + renderVerdict(data) + '</section>' +
+      '<main><section class="hero">' + renderAllocation(data) + '</section>' +
       '<div class="section-head"><div><div class="eyebrow"><span class="idx">02</span>核心开关 / SWITCHBOARD</div><h2>规则正在看什么</h2></div>' +
       '<div class="section-tools"><span class="mini-note">周频只在最后交易日确认 · 止跌与修复条件每个交易日收盘更新</span><button class="ghost-btn" id="openRules">' + ICONS.table + '查看14状态目标表</button></div></div>' +
       '<section class="switches">' + weeklyCard(data, "stock") + weeklyCard(data, "gold") + brakeCard(data) + '</section>' +
