@@ -138,7 +138,10 @@
     const notes = allocationNotes(data);
     const segments = weights.map(function (v, i) {
       if (v <= 0) return "";
-      return '<div class="alloc-seg ' + ASSETS[i].cls + '" style="width:' + v + '%">' + (v >= 5 ? weight(v) + "%" : "") + '</div>';
+      return '<div class="hold-seg" style="width:' + v + '%;background:' + COLORS[i] + '" title="' + esc(ASSETS[i].name + ' ' + weight(v) + '%') + '">' + (v >= 6 ? '<span>' + weight(v) + '%</span>' : '') + '</div>';
+    }).join("");
+    const legend = weights.map(function (v, i) {
+      return '<span class="hold-legend-item"><i style="background:' + COLORS[i] + '"></i><b>' + esc(ASSETS[i].name) + '</b><span>' + weight(v) + '%</span></span>';
     }).join("");
     const tiles = weights.map(function (v, i) {
       const a = ASSETS[i];
@@ -150,7 +153,7 @@
     return '<section class="target-section"><div class="section-head"><div><div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div><h2>目标权重与收盘操作</h2></div></div>' +
       '<article class="panel alloc">' +
       '<div class="alloc-head"><div><h2>当前目标权重</h2><p class="subcopy">由股票周频、黄金周频及平滑权重、止跌档位和修复试探共同决定。</p></div></div>' +
-      '<div class="alloc-track" aria-label="目标权重分布">' + segments + '</div>' +
+      '<div class="alloc-strip holdings-strip"><div class="hold-track" aria-label="目标权重分布">' + segments + '</div><div class="hold-legend alloc-legend">' + legend + '</div></div>' +
       '<div class="asset-grid">' + tiles + '</div></article>' + renderCloseActions(data) + '</section>';
   }
 
