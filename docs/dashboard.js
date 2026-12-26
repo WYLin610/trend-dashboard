@@ -5,6 +5,7 @@
   const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   const SHANGHAI_OFFSET_MS = 8 * 3600 * 1000;
   const COLORS = ["#6dc0ea", "#4fd4b2", "#efb958", "#ff8b72"];
+  const BRAKE_NAMES = ["正常0档", "一档降险", "二档降险"];
   const ASSETS = [
     { cls: "bond", name: "债券", code: "511010" },
     { cls: "lowvol", name: "红利低波", code: "563020" },
@@ -145,11 +146,60 @@
         '<div class="asset-weight"><strong class="num">' + weight(v) + '</strong><span>%</span></div>' +
         '<div class="asset-note">' + esc(notes[i]) + '</div></div>';
     }).join("");
-    return '<section class="target-section"><div class="section-head"><div><div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div><h2>当前目标权重</h2></div></div>' +
+    return '<section class="target-section"><div class="section-head"><div><div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div><h2>目标权重与收盘操作</h2></div></div>' +
       '<article class="panel alloc">' +
-      '<div class="alloc-head"><p class="subcopy">由股票周频、黄金周频、止跌档位和修复试探共同决定。</p></div>' +
+      '<div class="alloc-head"><div><h2>当前目标权重</h2><p class="subcopy">由股票周频、黄金周频、止跌档位和修复试探共同决定。</p></div></div>' +
       '<div class="alloc-track" aria-label="目标权重分布">' + segments + '</div>' +
-      '<div class="asset-grid">' + tiles + '</div></article></section>';
+      '<div class="asset-grid">' + tiles + '</div></article>' + renderCloseActions(data) + '</section>';
+  }
+
+  function renderCloseActions(data) {
+    const names = ["债券", "红利低波", "黄金", "创业板"];
+    const dd = data.daily_delta, decision = data.decision || {};
+    const next = data.next_trading_day_after_asof ? data.next_trading_day_after_asof + " " + (data.next_trading_day_weekday || "") : "下一交易日";
+    const head = function (badge, cls) {
+      return '<div class="close-head"><div><div class="close-kicker">收盘核对 · ' + esc(data.as_of) + ' ' + esc(data.as_of_weekday) + '</div><h2>较前一日的变化与操作</h2></div><span class="close-badge ' + cls + '">' + esc(badge) + '</span></div>';
+    };
+    if (!dd) {
+      return '<article class="panel close-actions">' + head("起始基准", "neutral") +
+        '<div class="close-body"><section class="change-block change-rules"><div class="change-label">规则状态 · 较前一日</div><p class="change-muted">这是起始确认快照，尚无前一日对照。</p></section>' +
+        '<section class="change-block change-weights"><div class="change-label">目标权重 · 较前一日</div><p class="change-muted">暂无变化可比较；从下一份正式收盘数据开始逐项核对。</p></section>' +
+        '<section class="change-block change-action neutral"><div class="change-label">下一交易日收盘操作</div><strong>暂无新增操作</strong><p>起始基准不产生新的调仓要求。下一次盘后重算：' + esc(next) + '。</p></section></div></article>';
+    }
+    const labels = [
+      { name: "股票周频", from: dd.previous.weekly_stock, to: dd.current.weekly_stock },
+      { name: "黄金周频", from: dd.previous.weekly_gold, to: dd.current.weekly_gold },
+      { name: "止跌档位", from: BRAKE_NAMES[dd.previous.brake_state] || String(dd.previous.brake_state), to: BRAKE_NAMES[dd.current.brake_state] || String(dd.current.brake_state) },
+      { name: "创业板倾斜", from: dd.previous.tilt ? "启用" : "暂停", to: dd.current.tilt ? "启用" : "暂停" },
+      { name: "修复试探", from: dd.previous.probe ? "启用" : "暂停", to: dd.current.probe ? "启用" : "暂停" },
+      { name: "修复计数", from: Number(dd.previous.repair_count || 0) + "/3", to: Number(dd.current.repair_count || 0) + "/3" }
+    ];
+    const changed = labels.filter(function (x) { return x.from !== x.to; });
+    let rulesHtml;
+    if (changed.length) {
+      rulesHtml = '<div class="delta-chips">' + changed.map(function (x) { return '<span class="delta-chip"><b>' + esc(x.name) + '</b><em>' + esc(x.from) + ' → ' + esc(x.to) + '</em></span>'; }).join("") + '</div>';
+      if (!dd.state_changed) rulesHtml += '<p class="change-note">规则信号未变，仅修复计数更新。</p>';
+      if (dd.reasons && dd.reasons.length) rulesHtml += '<ul class="change-reasons">' + dd.reasons.map(function (x) { return '<li>' + esc(x) + '</li>'; }).join("") + '</ul>';
+    } else {
+      rulesHtml = '<p class="change-muted">规则状态和修复计数均未变。</p>';
+    }
+    const prevW = dd.previous.target.map(Number), curW = dd.current.target.map(Number);
+    let weightHtml = '<div class="weight-deltas">' + names.map(function (name, i) {
+      const delta = Number((curW[i] - prevW[i]).toFixed(2));
+      if (!delta) return '<div class="weight-delta"><span>' + name + '</span><div><b>' + weight(curW[i]) + '%</b><small>不变</small></div></div>';
+      return '<div class="weight-delta changed"><span>' + name + '</span><div><b>' + weight(prevW[i]) + '% → ' + weight(curW[i]) + '%</b><small>' + (delta > 0 ? "+" : "−") + weight(Math.abs(delta)) + '个百分点</small></div></div>';
+    }).join("") + '</div>';
+    if (!dd.target_changed) weightHtml += '<p class="change-note">四项目标比例均未变。</p>';
+    let badge = "无需调整", badgeCls = "neutral", actionCls = "neutral", actionTitle = "没有新信号，无需新增调整", actionText = "下一交易日不因今天收盘产生新的调仓要求，维持原定安排即可。";
+    if (decision.action_kind === "state_change") {
+      badge = "需要调整"; badgeCls = "action"; actionCls = "action"; actionTitle = "下一交易日收盘：按新目标调整"; actionText = next + " 收盘时，按照上方的新目标权重调整；具体比例变化见左侧。此处只是规则提醒，不会自动下单。";
+    } else if (decision.action_kind === "month_end_rebalance") {
+      badge = "月度再平衡"; badgeCls = "action"; actionCls = "action"; actionTitle = "下一交易日收盘：月度例行再平衡"; actionText = next + " 收盘时，按当前四项目标比例做月度例行再平衡。此处只是规则提醒，不会自动下单。";
+    }
+    return '<article class="panel close-actions">' + head(badge, badgeCls) +
+      '<div class="close-body"><section class="change-block change-rules"><div class="change-label">规则状态 · 较前一日</div>' + rulesHtml + '</section>' +
+      '<section class="change-block change-weights"><div class="change-label">目标权重 · 较前一日</div>' + weightHtml + '</section>' +
+      '<section class="change-block change-action ' + actionCls + '"><div class="change-label">下一交易日收盘操作</div><strong>' + actionTitle + '</strong><p>' + actionText + '</p></section></div></article>';
   }
 
   function verdictCopy(data) {
