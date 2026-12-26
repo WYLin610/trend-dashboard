@@ -91,9 +91,7 @@
     const next = nextTradingRun(data);
     return '<section class="ribbon" aria-label="数据新鲜度与下次确认">' +
       '<div class="ribbon-item"><span class="r-label">数据截至</span><strong>' + esc(data.as_of) + '<em>' + esc(data.as_of_weekday) + '收盘</em></strong><span class="confirmed">' + esc(data.confirmation_label) + '</span></div>' +
-      '<div class="ribbon-item"><span class="r-label">确认口径</span><strong>正式收盘复权净值</strong><span class="confirmed">已核验 · 非盘中估值</span></div>' +
-      '<div class="ribbon-item next"><span class="r-label">下次收盘确认</span><strong id="nextRun">' + esc(nextRunLabel(next)) + '</strong><span class="countdown" id="countdown">正在计算倒计时…</span></div>' +
-      '<div class="ribbon-item"><span class="r-label">监测任务</span><strong>' + esc(data.strategy) + '</strong><span class="confirmed">每交易日 20:30 自动运行</span></div></section>';
+      '<div class="ribbon-item next"><span class="r-label">下次收盘确认</span><strong id="nextRun">' + esc(nextRunLabel(next)) + '</strong><span class="countdown" id="countdown">正在计算倒计时…</span></div></section>';
   }
 
   function renderAllocation(data) {
