@@ -115,13 +115,7 @@
       '<div class="alloc-head"><div><h2>当前目标权重</h2><p class="subcopy">周频状态 × 止跌档位 × 修复试探，直接映射到14种目标状态的唯一一行。</p></div>' +
       '<div class="alloc-total">当前权益仓位<b><span class="num">' + weight(data.effective_equity_pct) + '</span><small>%</small></b></div></div>' +
       '<div class="alloc-track" aria-label="目标权重分布">' + segments + '</div>' +
-      '<div class="asset-grid">' + tiles + '</div>' +
-      '<div class="alloc-foot">' +
-      '<span class="logic-chip">止跌系数 <b>λ=' + fmt(data.lambda, 2) + '</b> → 权益腿 ×' + weight(data.lambda * 100) + '%</span>' +
-      '<span class="logic-chip gold">黄金周频 <b>' + esc(data.weekly_gold) + '</b> → 黄金 ' + weight(weights[2]) + '%</span>' +
-      '<span class="logic-chip tilt">创业板倾斜 <b>' + esc(data.v6_tilt_status) + '</b>' + (data.v6_tilt_active ? ' → 创业板 ' + weight(weights[3]) + '%' : '') + '</span>' +
-      '<span class="logic-chip probe"><b>修复试探 ' + esc(probeState(data).label) + '</b>' + (data.repair_probe_active ? ' → 创业板 ' + weight(weights[3]) + '%' : '') + '</span>' +
-      '</div></article>';
+      '<div class="asset-grid">' + tiles + '</div></article>';
   }
 
   function verdictCopy(data) {
