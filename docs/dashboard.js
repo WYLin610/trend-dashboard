@@ -88,22 +88,23 @@
 
   function allocationNotes(data) {
     const w = data.target_pct.map(Number), stock = data.weekly_stock, gold = data.weekly_gold;
+    const goldActual = Number(data.gold_actual_weight), goldDesired = gold === "ON" ? 25 : 5;
     const b = Number(data.brake_state), lambda = Number(data.lambda), tilt = !!data.v6_tilt_active, probe = !!data.repair_probe_active, bname = data.brake_name;
     let bond, lowvol, chinext;
     if (b > 0) {
-      bond = "止跌" + bname + "，腾出仓位归债";
+      bond = "止跌" + bname + "防守余额，黄金占" + weight(goldActual) + "%后余量归债";
       lowvol = "止跌" + bname + "，权益缩至" + weight(lambda * 100) + "%";
     } else if (probe) {
-      bond = "半档试探，比纯防守少10%";
+      bond = "半档试探防守余额，黄金占" + weight(goldActual) + "%后余量归债";
       lowvol = "半档试探，防守与ON基础折中";
     } else if (tilt) {
-      bond = "股金正常档，其余仓位归债";
+      bond = "股票ON正常档的防守余额，扣除黄金实际占比后归债";
       lowvol = "让出15个百分点给创业板";
     } else if (stock === "OFF") {
-      bond = "股票OFF，防守余额归债";
+      bond = "股票OFF的防守余额，黄金占" + weight(goldActual) + "%后余量归债";
       lowvol = "股票OFF时的防守主仓";
     } else {
-      bond = "扣除其余三类后的余额";
+      bond = "扣除其余三类后的防守余额";
       lowvol = "正常档权益底仓";
     }
     if (tilt) chinext = "正式ON且正常，倾斜加15%";
@@ -111,7 +112,7 @@
     else if (stock === "ON" && b > 0) chinext = "ON底仓，止跌" + bname + " × " + fmt(lambda, 2);
     else if (stock === "OFF") chinext = "股票OFF，修复试探" + probeState(data).label + " → 暂不配";
     else chinext = "当前规则 → " + weight(w[3]) + "%";
-    const goldNote = gold === "ON" ? "黄金周频ON，使用正常档25%" : "黄金周频OFF，防守档15%";
+    const goldNote = goldActual === goldDesired ? "黄金周频" + gold + "，已到目标" + weight(goldDesired) + "%" : "黄金信号" + gold + "：" + weight(goldActual) + "%向" + weight(goldDesired) + "%过渡";
     return [bond, lowvol, goldNote, chinext];
   }
 
@@ -137,7 +138,7 @@
     const notes = allocationNotes(data);
     const segments = weights.map(function (v, i) {
       if (v <= 0) return "";
-      return '<div class="alloc-seg ' + ASSETS[i].cls + '" style="width:' + v + '%">' + (v >= 10 ? weight(v) + "%" : "") + '</div>';
+      return '<div class="alloc-seg ' + ASSETS[i].cls + '" style="width:' + v + '%">' + (v >= 5 ? weight(v) + "%" : "") + '</div>';
     }).join("");
     const tiles = weights.map(function (v, i) {
       const a = ASSETS[i];
@@ -148,7 +149,7 @@
     }).join("");
     return '<section class="target-section"><div class="section-head"><div><div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div><h2>目标权重与收盘操作</h2></div></div>' +
       '<article class="panel alloc">' +
-      '<div class="alloc-head"><div><h2>当前目标权重</h2><p class="subcopy">由股票周频、黄金周频、止跌档位和修复试探共同决定。</p></div></div>' +
+      '<div class="alloc-head"><div><h2>当前目标权重</h2><p class="subcopy">由股票周频、黄金周频及平滑权重、止跌档位和修复试探共同决定。</p></div></div>' +
       '<div class="alloc-track" aria-label="目标权重分布">' + segments + '</div>' +
       '<div class="asset-grid">' + tiles + '</div></article>' + renderCloseActions(data) + '</section>';
   }
@@ -169,6 +170,7 @@
     const labels = [
       { name: "股票周频", from: dd.previous.weekly_stock, to: dd.current.weekly_stock },
       { name: "黄金周频", from: dd.previous.weekly_gold, to: dd.current.weekly_gold },
+      { name: "黄金仓位", from: Number(dd.previous.gold_actual_weight) + "%", to: Number(dd.current.gold_actual_weight) + "%" },
       { name: "止跌档位", from: BRAKE_NAMES[dd.previous.brake_state] || String(dd.previous.brake_state), to: BRAKE_NAMES[dd.current.brake_state] || String(dd.current.brake_state) },
       { name: "创业板倾斜", from: dd.previous.tilt ? "启用" : "暂停", to: dd.current.tilt ? "启用" : "暂停" },
       { name: "修复试探", from: dd.previous.probe ? "启用" : "暂停", to: dd.current.probe ? "启用" : "暂停" },
@@ -283,7 +285,11 @@
       verdict = (a || b) ? '退出条件已触发' : '两项退出条件均未触发 → 维持 ON';
       note = 'ON时任一条件触发即转OFF；中间区域维持ON。OFF→ON条件仅在已OFF时适用。';
     }
-    if (!stock) note += '<br>黄金周频只决定黄金仓位：' + status + ' → ' + weight(data.target_pct[2]) + '%。';
+    if (!stock) {
+      const goldActual = Number(data.gold_actual_weight), goldDesired = status === "ON" ? 25 : 5;
+      note += '<br>信号' + status + ' → 黄金目标' + weight(goldDesired) + '%；当前实际黄金权重' + weight(goldActual) + '%，每次周度复核最多向目标调10个百分点。';
+      if (goldActual !== goldDesired) note += ' 信号反转时也朝新目标每次最多调整10个百分点。';
+    }
     const edgeHint = status === "OFF" ? "距转ON上沿 " + fmt(Math.max(0, 1.05 - ratio), 4) : "距ON退出下沿 " + fmt(Math.max(0, ratio - 0.95), 4);
     return '<article class="switch-card panel ' + classKey + '">' +
       '<div class="switch-head"><div class="switch-icon">' + icon + '</div><div class="switch-title"><h3>' + label + '</h3><small>' + desc + '</small></div>' + badge + '</div>' +
@@ -342,13 +348,13 @@
     const ts = tiltState(data);
     const stockOn = data.weekly_stock === "ON", brakeNormal = Number(data.brake_state) === 0;
     const reason = data.v6_tilt_active ? "股票周频ON且止跌正常0档，两项条件同时满足" : ts.reason;
-    function tiltWeights(gold) {
-      const row = (data.table || []).find(function (r) { return r.kind === "常规" && r.stock === "ON" && r.gold === gold && r.brake_state === 0; });
-      return row ? row.weights : (gold === "OFF" ? [25, 15, 15, 45] : [15, 15, 25, 45]);
+    function tiltWeights(goldWeight) {
+      const row = (data.table || []).find(function (r) { return r.kind === "常规" && r.stock === "ON" && Number(r.gold_weight) === Number(goldWeight) && r.brake_state === 0; });
+      return row ? row.weights : [35 - (Number(goldWeight) - 5), 15, Number(goldWeight), 45];
     }
-    function targetLine(gold) {
-      const w = tiltWeights(gold);
-      return '<div class="tilt-weight ' + (data.weekly_gold === gold ? "match" : "") + '"><span>黄金周频 <b>' + gold + '</b></span><div><em>债 ' + weight(w[0]) + '%</em><em>红利低波 ' + weight(w[1]) + '%</em><em>黄金 ' + weight(w[2]) + '%</em><em>创业板 ' + weight(w[3]) + '%</em></div></div>';
+    function targetLine(goldWeight) {
+      const w = tiltWeights(goldWeight);
+      return '<div class="tilt-weight ' + (Number(data.gold_actual_weight) === Number(goldWeight) ? "match" : "") + '"><span>黄金实际 <b>' + weight(goldWeight) + '%</b></span><div><em>债 ' + weight(w[0]) + '%</em><em>红利低波 ' + weight(w[1]) + '%</em><em>黄金 ' + weight(w[2]) + '%</em><em>创业板 ' + weight(w[3]) + '%</em></div></div>';
     }
     return '<section class="tilt-panel panel">' +
       '<div class="switch-head"><div class="switch-icon">' + ICONS.offense + '</div><div class="switch-title"><h3>创业板倾斜</h3><small>红利低波 → 创业板 · 正式ON后的加强规则</small></div>' +
@@ -359,7 +365,7 @@
       '<div class="tilt-gate ' + (brakeNormal ? "on" : "no") + '"><i>' + (brakeNormal ? "✓" : "×") + '</i><div><span>日频止跌</span><b>' + esc(data.brake_name) + '</b><small>' + (brakeNormal ? '已满足' : '需要正常0档') + '</small></div></div>' +
       '</div><p class="tilt-reason"><b>当前判断：</b>' + esc(reason) + '。黄金周频状态不影响是否启用；止跌一档/二档或股票OFF时暂停。</p></div>' +
       '<div class="tilt-flow"><div class="cond-group-label">启用后的权重转移</div><div class="tilt-transfer"><div class="tilt-leg minus"><span>红利低波</span><strong>−15</strong><small>个百分点</small></div><div class="tilt-arrow">→</div><div class="tilt-leg plus"><span>创业板</span><strong>+15</strong><small>个百分点</small></div></div><p>这是正式ON之后的加强规则，不是独立追涨信号；债券、黄金和总权益不变，不加杠杆。</p></div>' +
-      '<div class="tilt-targets"><div class="cond-group-label">启用后的目标权重 · 正式ON且正常0档</div>' + targetLine("OFF") + targetLine("ON") + '<p>黄金仓位始终只由自身周频状态决定：ON为25%，OFF为15%。优先顺序：正式股票周频ON ＞ 修复试探 ＞ OFF防守。</p></div></div></section>';
+      '<div class="tilt-targets"><div class="cond-group-label">启用后的目标权重 · 正式ON且正常0档</div>' + targetLine(5) + targetLine(15) + targetLine(25) + '<p>黄金实际权重按周度复核变化：信号ON目标25%、OFF目标5%，每次最多调整10个百分点；低波让出的15个百分点与黄金无关。优先顺序：正式股票周频ON ＞ 修复试探 ＞ OFF防守。</p></div></div></section>';
   }
 
   function renderProbe(data) {
@@ -370,6 +376,11 @@
     const dots = [1, 2, 3].map(function (n) { return '<span class="probe-step' + (n <= count ? " done" : "") + '"><i></i><em>第' + n + '日</em></span>'; }).join('<span class="probe-step-line"></span>');
     const probeBadgeClass = ps.cls === "on" ? "on" : (ps.cls === "paused" ? "state-paused" : (ps.cls === "wait" ? "state-wait" : "off"));
     const statusNote = active ? "修复试探仓已生效，目标已按试探权重列出。" : (data.weekly_stock === "ON" ? "正式股票周频已ON，直接按常规ON规则，不再需要试探覆盖。" : (brakeGate ? (count > 0 ? "股票周频仍OFF，正在累计修复确认；满3日后下一交易日收盘启用。" : "股票周频仍OFF；等待连续3个交易日收盘满足修复条件。") : "当前止跌" + data.brake_name + "，试探暂停；只有回到正常0档后才可能启用。"));
+    function probeTargetLine(goldWeight) {
+      const row = (data.table || []).find(function (r) { return r.kind === "修复试探" && r.stock === "OFF" && r.brake_state === 0 && Number(r.gold_weight) === Number(goldWeight); });
+      const w = row ? row.weights : [45 - (Number(goldWeight) - 5), 35, Number(goldWeight), 15];
+      return '<div class="probe-weight ' + (Number(data.gold_actual_weight) === Number(goldWeight) ? 'match' : '') + '"><span>黄金实际 <b>' + weight(goldWeight) + '%</b></span><div><em>债 ' + weight(w[0]) + '%</em><em>低波 ' + weight(w[1]) + '%</em><em>金 ' + weight(w[2]) + '%</em><em>创 ' + weight(w[3]) + '%</em></div></div>';
+    }
     return '<section class="probe-panel panel">' +
       '<div class="switch-head"><div class="switch-icon">' + ICONS.brake + '</div><div class="switch-title"><h3>连续3日修复试探</h3><small>159915 · 股票周频OFF时的半档修复仓</small></div>' +
       '<span class="status-badge ' + probeBadgeClass + '"><i></i>' + esc(ps.label) + '</span></div>' +
@@ -381,9 +392,8 @@
       '<div class="probe-gates"><span class="gate ' + (stockGate ? 'ok' : 'no') + '"><i>' + (stockGate ? '✓' : '×') + '</i>股票周频 OFF</span><span class="gate ' + (brakeGate ? 'ok' : 'no') + '"><i>' + (brakeGate ? '✓' : '×') + '</i>止跌正常0档</span><span class="gate ' + (countGate ? 'ok' : 'no') + '"><i>' + (countGate ? '✓' : '×') + '</i>连续计数 ≥ 3</span></div>' +
       '<p class="probe-trigger">三项同时满足 → <b>下一交易日收盘启用试探仓</b>。今日C：' + (cToday ? '成立' : '不成立') + '。</p></div>' +
       '<div class="probe-targets"><div class="cond-group-label">启用后的目标权重 · 不含提前倾斜</div>' +
-      '<div class="probe-weight ' + (data.weekly_gold === 'OFF' ? 'match' : '') + '"><span>若黄金周频 <b>OFF</b></span><div><em>债 ' + weight(35) + '%</em><em>低波 ' + weight(35) + '%</em><em>金 ' + weight(15) + '%</em><em>创 ' + weight(15) + '%</em></div></div>' +
-      '<div class="probe-weight ' + (data.weekly_gold === 'ON' ? 'match' : '') + '"><span>若黄金周频 <b>ON</b></span><div><em>债 ' + weight(25) + '%</em><em>低波 ' + weight(35) + '%</em><em>金 ' + weight(25) + '%</em><em>创 ' + weight(15) + '%</em></div></div>' +
-      '<p>这是防守表向正常ON基础表走一半：创业板最多15%，正式ON前不启用创业板倾斜；黄金仓位始终只由自身周频决定。</p></div></div>' +
+      probeTargetLine(5) + probeTargetLine(15) + probeTargetLine(25) +
+      '<p>这是防守表向正常ON基础表走一半：低波35%、创业板15%固定，不含提前倾斜；黄金取平滑后的实际权重，债吸收差额。</p></div></div>' +
       '<div class="probe-exit"><b>退出与优先级</b><span>正式股票周频ON ＞ 修复试探 ＞ OFF防守。生效期间任一交易日收盘C不再成立 → 下一交易日收盘退出试探；正式周频ON → 交回常规规则；任何时候止跌一档或二档 → 试探无效，使用对应防守权重。</span></div></section>';
   }
 
@@ -457,7 +467,7 @@
       items.push('<li class="current"><span class="tl-marker"><i></i></span><span class="tl-time">' + esc(data.as_of) + '</span><div class="tl-content"><strong>' + (anchor ? "已确认起始快照" : "常规收盘确认") + '</strong><p>股票周频 ' + esc(data.weekly_stock) + ' · 黄金周频 ' + esc(data.weekly_gold) + ' · 止跌' + esc(data.brake_name) + ' · 修复试探' + esc(probeState(data).label) + '；' + (anchor ? "确定性起点，尚无盘后新增信号" : "较上次无新信号") + '。 <b>唯一目标：' + esc(data.target_text) + '</b></p></div></li>');
     }
     const next = nextTradingRun(data);
-    items.push('<li class="upcoming"><span class="tl-marker"><i></i></span><span class="tl-time">' + esc(next ? next.iso : "待维护") + '</span><div class="tl-content"><strong>下一次盘后重算' + (next ? ' · ' + esc(next.weekday) + ' ' + esc(next.time) : '') + '</strong><p>自动获取159915与518880复权净值，依次重判股票周频、黄金周频、日频止跌与连续修复条件，再查14种目标状态。' + (data.is_anchor ? ' 这是起始快照后的首次收盘更新。' : '') + '</p></div></li>');
+    items.push('<li class="upcoming"><span class="tl-marker"><i></i></span><span class="tl-time">' + esc(next ? next.iso : "待维护") + '</span><div class="tl-content"><strong>下一次盘后重算' + (next ? ' · ' + esc(next.weekday) + ' ' + esc(next.time) : '') + '</strong><p>自动获取159915与518880复权净值，依次重判股票周频、黄金周频与平滑权重、日频止跌与连续修复条件，再查21种目标状态。' + (data.is_anchor ? ' 这是起始快照后的首次收盘更新。' : '') + '</p></div></li>');
     return items.join("");
   }
 
@@ -468,26 +478,26 @@
       '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">页面打开时自动重算</span></div>' +
       '<article class="panel lower-panel"><div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
       '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
-      '<div class="basis-row"><span class="basis-no">03</span><div><strong>五类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足修复条件时启用。</span></div></div></div></article></div></section>';
+      '<div class="basis-row"><span class="basis-no">03</span><div><strong>五类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足条件时启用。黄金信号ON目标25%、OFF目标5%，每周复核最多调10个百分点，债吸收黄金差额。</span></div></div></div></article></div></section>';
   }
 
   function tableRow(row, data) {
-    const stockOn = row.stock === "ON", goldOn = row.gold === "ON";
+    const stockOn = row.stock === "ON";
     const tilt = stockOn && row.brake_state === 0;
     const probe = row.kind === "修复试探";
     const extra = probe ? '<span class="mini-state on">半档试探</span>' : (tilt ? '<span class="mini-state on">倾斜启用</span>' : '<span style="color:#778f96">—</span>');
     return '<tr class="' + (row.is_current ? "current" : "") + '"><td>' + (probe ? '<span class="mini-state on">修复试探</span>' : '<span style="color:#8ca4a7">常规</span>') + '</td>' +
-      '<td><span class="mini-state ' + (stockOn ? "on" : "off") + '">' + row.stock + '</span>' + (row.is_current ? '<span class="row-tag">当前</span>' : '') + '</td>' +
-      '<td><span class="mini-state ' + (goldOn ? "on" : "off") + '">' + row.gold + '</span></td>' +
+      '<td><span class="mini-state ' + (stockOn ? "on" : "off") + '">' + row.stock + '</span></td>' +
+      '<td><span class="mini-state on">' + weight(row.gold_weight) + '%</span>' + (row.is_current ? '<span class="row-tag">当前</span>' : '') + '</td>' +
       '<td>' + esc(row.brake) + '</td><td>' + fmt(row.lambda, 2) + '</td>' +
       row.weights.map(function (w) { return '<td><strong>' + weight(w) + '%</strong></td>'; }).join("") +
       '<td>' + extra + '</td></tr>';
   }
 
   function renderDialog(data) {
-    return '<dialog class="rules" id="rulesDialog"><div class="dialog-head"><div><div class="eyebrow">规则速查 / 14 STATES</div><h2>完整目标权重表 · 14种状态</h2><p>顺序：债券 / 红利低波 / 黄金 / 创业板。常规12种状态沿用原有规则，另加2种“修复试探”状态：股票周频OFF、止跌正常、连续3日满足修复条件，仅启用半档试探仓，不含提前的创业板倾斜。</p></div><button class="close-btn" id="closeRules" aria-label="关闭">×</button></div>' +
-      '<div class="table-scroll"><table class="states"><thead><tr><th>规则分支</th><th>股票周频</th><th>黄金周频</th><th>止跌档位</th><th>λ</th><th>债</th><th>红利低波</th><th>黄金</th><th>创业板</th><th>附加规则</th></tr></thead><tbody>' + data.table.map(function (r) { return tableRow(r, data); }).join("") + '</tbody></table></div>' +
-      '<div class="dialog-foot">止跌：正常0档 → 首次DD20≤−10%到一档；已在一档后DD20≤−15%到二档；解除须同时P>MA20×1.05且DD20>−8%。修复试探：C=上述两项同时成立，连续3个交易日C成立且股票周频OFF、止跌正常才进入；任一交易日C不再成立则下一交易日收盘退出。实盘二档可按最接近1个百分点取整，不改变信号阈值。</div></dialog>';
+    return '<dialog class="rules" id="rulesDialog"><div class="dialog-head"><div><div class="eyebrow">规则速查 / 21 STATES</div><h2>完整目标权重表 · 21种目标状态</h2><p>顺序：债券 / 红利低波 / 黄金 / 创业板。7种股票·止跌·试探状态 × 黄金实际权重5% / 15% / 25%，共21行。黄金周频信号ON目标25%、OFF目标5%；每个周度复核日最多调整10个百分点，仅影响黄金与债券，其他规则不变。</p></div><button class="close-btn" id="closeRules" aria-label="关闭">×</button></div>' +
+      '<div class="table-scroll"><table class="states"><thead><tr><th>规则分支</th><th>股票周频</th><th>黄金实际权重</th><th>止跌档位</th><th>λ</th><th>债</th><th>红利低波</th><th>黄金</th><th>创业板</th><th>附加规则</th></tr></thead><tbody>' + data.table.map(function (r) { return tableRow(r, data); }).join("") + '</tbody></table></div>' +
+      '<div class="dialog-foot">黄金平滑：信号从ON转OFF为25→15→5，从OFF转ON为5→15→25；每步均在周度复核后最多调10个百分点，中途反转也向新目标最多调10个百分点。止跌：正常0档首次DD20≤−10%到一档；一档后DD20≤−15%到二档；解除须同时P>MA20×1.05且DD20>−8%。修复试探：C为价格与回撤两项同时成立，连续3个交易日C成立且股票OFF、止跌正常才进入；任一交易日C失效则下一交易日退出。债券=100−低波−创业板−黄金实际权重。</div></dialog>';
   }
 
   function renderFooter(data) {
@@ -515,7 +525,7 @@
     root.innerHTML = '<div class="shell">' + renderHeader(data) + renderRibbon(data) +
       '<main><section class="hero">' + renderAllocation(data) + '</section>' +
       '<div class="section-head"><div><div class="eyebrow"><span class="idx">02</span>核心开关 / SWITCHBOARD</div><h2>规则正在看什么</h2></div>' +
-      '<div class="section-tools"><span class="mini-note">周频只在最后交易日确认 · 止跌与修复条件每个交易日收盘更新</span><button class="ghost-btn" id="openRules">' + ICONS.table + '查看14状态目标表</button></div></div>' +
+      '<div class="section-tools"><span class="mini-note">周频最后交易日确认 · 黄金每周最多调10个百分点 · 止跌与修复每日更新</span><button class="ghost-btn" id="openRules">' + ICONS.table + '查看21状态目标表</button></div></div>' +
       '<section class="switches">' + weeklyCard(data, "stock") + weeklyCard(data, "gold") + brakeCard(data) + renderTilt(data) + renderProbe(data) + '</section>' +
       renderHoldings(data) +
       renderLower(data) + '</main>' + renderFooter(data) + renderDialog(data) + '</div>';
