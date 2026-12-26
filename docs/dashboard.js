@@ -80,8 +80,8 @@
   function renderHeader(data) {
     return '<header class="topbar">' +
       '<div class="brand"><div>' +
-      '<div class="kicker"><span>创业板趋势开关</span><span class="slash">/</span><span>每日收盘确认</span></div>' +
-      '<h1>收盘状态台<small>四层开关 · 一个唯一目标</small></h1></div></div>' +
+      '<div class="kicker"><span>每日收盘确认</span><span class="slash">/</span><span>规则化市场状态跟踪</span></div>' +
+      '<h1>A股市场状态监测台<small>四层开关 · 一个唯一目标</small></h1></div></div>' +
       '<div class="top-right"><div class="sync" id="syncBox" title="每60秒重新载入监测状态导出文件">' +
       '<span class="pulse"></span><div><strong id="syncTitle">自动同步中</strong><small id="syncMeta">每60秒 · 读取于 ' + esc(stampLabel(data.generated_at)) + '</small></div></div>' +
       '<div class="clock">北京时间 <b id="liveClock">--:--:--</b></div></div></header>';
@@ -390,7 +390,7 @@
 
   function renderFooter(data) {
     const s = data.source;
-    return '<footer class="footer"><div><b>创业板趋势开关 · 收盘状态台</b>　数据：' + esc(s.name) + '<br>' + esc(s.price_basis) + '</div>' +
+    return '<footer class="footer"><div><b>A股市场状态监测台</b>　数据：' + esc(s.name) + '<br>' + esc(s.price_basis) + '</div>' +
       '<div class="foot-right">' + esc(s.disclaimer) + '<br>页面每' + (data.schedule.refresh_seconds || 60) + '秒同步监测状态；刷新只代表读取，有新信号以数据日期与状态轨迹为准。</div></footer>';
   }
 
