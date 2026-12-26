@@ -120,6 +120,7 @@ h3 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 670; letter-spac
 .alloc-seg.gold { background: linear-gradient(100deg, #d7963c, var(--gold)); }
 .alloc-seg.chinext { background: linear-gradient(100deg, #e26074, var(--coral)); }
 .asset-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 11px; }
+.alloc .asset-grid { margin-top: 19px; }
 .asset-card { background: rgba(6, 20, 29, .48); border: 1px solid rgba(149, 187, 195, .115); border-radius: 15px; padding: 14px 15px 13px; position: relative; overflow: hidden; min-width: 0; }
 .asset-card::before { content: ""; position: absolute; left: 0; top: 15px; bottom: 15px; width: 2px; border-radius: 3px; background: var(--accent); opacity: .9; }
 .asset-card.zero { background: rgba(6, 20, 29, .26); border-style: dashed; }
