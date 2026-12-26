@@ -274,8 +274,9 @@
       return '<div class="tilt-weight ' + (data.weekly_gold === gold ? "match" : "") + '"><span>黄金周频 <b>' + gold + '</b></span><div><em>债 ' + weight(w[0]) + '%</em><em>红利低波 ' + weight(w[1]) + '%</em><em>黄金 ' + weight(w[2]) + '%</em><em>创业板 ' + weight(w[3]) + '%</em></div></div>';
     }
     return '<section class="tilt-panel panel">' +
-      '<div class="tilt-head"><div class="tilt-title"><div class="tilt-icon">' + ICONS.offense + '</div><div><div class="eyebrow">创业板倾斜 / TILT</div><h2>创业板倾斜</h2><p>只在正式股票周频ON且止跌正常0档时，把红利低波的15个百分点转给创业板；修复试探期间不会提前启用。</p></div></div>' +
-      '<span class="tilt-status ' + ts.cls + '"><i></i>' + esc(ts.label) + '</span></div>' +
+      '<div class="switch-head"><div class="switch-icon">' + ICONS.offense + '</div><div class="switch-title"><h3>创业板倾斜</h3><small>红利低波 → 创业板 · 正式ON后的加强规则</small></div>' +
+      '<span class="status-badge ' + (ts.cls === "active" ? "on" : "state-paused") + '"><i></i>' + esc(ts.label) + '</span></div>' +
+      '<p class="panel-desc">只在正式股票周频ON且止跌正常0档时，把红利低波的15个百分点转给创业板；修复试探期间不会提前启用。</p>' +
       '<div class="tilt-body"><div class="tilt-condition"><div class="cond-group-label">生效条件 · 两项同时满足</div><div class="tilt-gates">' +
       '<div class="tilt-gate ' + (stockOn ? "on" : "no") + '"><i>' + (stockOn ? "✓" : "×") + '</i><div><span>股票周频</span><b>' + esc(data.weekly_stock) + '</b><small>' + (stockOn ? '已满足' : '需要 ON') + '</small></div></div>' +
       '<div class="tilt-gate ' + (brakeNormal ? "on" : "no") + '"><i>' + (brakeNormal ? "✓" : "×") + '</i><div><span>日频止跌</span><b>' + esc(data.brake_name) + '</b><small>' + (brakeNormal ? '已满足' : '需要正常0档') + '</small></div></div>' +
@@ -290,11 +291,12 @@
     const active = !!data.repair_probe_active;
     const stockGate = data.weekly_stock === "OFF", brakeGate = Number(data.brake_state) === 0, countGate = count >= 3;
     const dots = [1, 2, 3].map(function (n) { return '<span class="probe-step' + (n <= count ? " done" : "") + '"><i></i><em>第' + n + '日</em></span>'; }).join('<span class="probe-step-line"></span>');
-    const tone = active ? "active" : (ps.cls === "paused" ? "paused" : (ps.cls === "on" ? "on" : "idle"));
+    const probeBadgeClass = ps.cls === "on" ? "on" : (ps.cls === "paused" ? "state-paused" : (ps.cls === "wait" ? "state-wait" : "off"));
     const statusNote = active ? "修复试探仓已生效，目标已按试探权重列出。" : (data.weekly_stock === "ON" ? "正式股票周频已ON，直接按常规ON规则，不再需要试探覆盖。" : (brakeGate ? (count > 0 ? "股票周频仍OFF，正在累计修复确认；满3日后下一交易日收盘启用。" : "股票周频仍OFF；等待连续3个交易日收盘满足修复条件。") : "当前止跌" + data.brake_name + "，试探暂停；只有回到正常0档后才可能启用。"));
     return '<section class="probe-panel panel">' +
-      '<div class="probe-head"><div class="probe-title"><div class="probe-icon">' + ICONS.brake + '</div><div><div class="eyebrow">修复试探 / REPAIR PROBE</div><h2>连续3日修复试探</h2><p>股票周频还OFF、但短周期从急跌中确认修复时，先拿一半风险预算；正式周频ON后交回常规规则。</p></div></div>' +
-      '<span class="probe-badge ' + tone + '"><i></i>' + esc(ps.label) + '</span></div>' +
+      '<div class="switch-head"><div class="switch-icon">' + ICONS.brake + '</div><div class="switch-title"><h3>连续3日修复试探</h3><small>159915 · 股票周频OFF时的半档修复仓</small></div>' +
+      '<span class="status-badge ' + probeBadgeClass + '"><i></i>' + esc(ps.label) + '</span></div>' +
+      '<p class="panel-desc">股票周频还OFF、但短周期从急跌中确认修复时，先拿一半风险预算；正式周频ON后交回常规规则。</p>' +
       '<div class="probe-body"><div class="probe-progress"><span class="probe-cap">连续满足修复条件的交易日</span><div class="probe-count"><strong class="num">' + count + '</strong><span>/ 3 日</span></div><div class="probe-steps">' + dots + '</div><div class="probe-status-note">' + esc(statusNote) + '</div></div>' +
       '<div class="probe-middle"><div class="cond-group-label">日频修复条件 C · 两项同时成立才算1日</div>' +
       conditionRow('P / MA20 <span class="op">&gt; 1.05</span>', '当前 P/MA20 = ' + fmt(bm.P_over_MA20, 4) + ' · 今日' + (priceOK ? '满足' : '未满足'), priceOK) +
