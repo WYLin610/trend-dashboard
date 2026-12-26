@@ -1,0 +1,472 @@
+(function () {
+  "use strict";
+
+  const root = document.getElementById("app");
+  const WEEKDAYS = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
+  const SHANGHAI_OFFSET_MS = 8 * 3600 * 1000;
+  const COLORS = ["#6dc0ea", "#4fd4b2", "#efb958", "#ff8b72"];
+  const ASSETS = [
+    { cls: "bond", name: "债券", code: "511010", note: "国债ETF · 防守余量" },
+    { cls: "lowvol", name: "红利低波", code: "563020", note: "红利低波ETF · 权益腿" },
+    { cls: "gold", name: "黄金", code: "518880", note: "黄金ETF · 独立周频" },
+    { cls: "chinext", name: "创业板", code: "159915", note: "创业板ETF · 创业板倾斜" }
+  ];
+  const HOLD_COLORS = { lowvol: "#4fd4b2", chinext: "#ff8b72", growth: "#6dc0ea", hk_tech: "#a793f4", sp500: "#efb958", active: "#d98fa8", cash: "#8197a3" };
+  const ICONS = {
+    shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.8 5.8v5.4c0 4.5 2.9 8.1 7.2 9.8 4.3-1.7 7.2-5.3 7.2-9.8V5.8L12 3Z"/><path d="m8.7 12 2.2 2.2 4.4-4.6"/></svg>',
+    offense: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V6M4 18h16"/><path d="m7 14 3.3-3.4 2.6 2.2L19 7"/><path d="M15 7h4v4"/></svg>',
+    stock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M4 18V6M4 18h16"/><path d="m7 14 3.3-3.4 2.6 2.2L19 7"/><path d="M15 7h4v4"/></svg>',
+    gold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.8 15.2 11.1 9h.2l2.2 6.2M9.5 13.3h3.4"/><path d="M15.8 10v4.5M15.8 12.3h1.5"/></svg>',
+    brake: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.7 3.1 8.3 7.5 9.8 4.4-1.5 7.5-5.1 7.5-9.8V6L12 3Z"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/></svg>',
+    decision: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.6v4.8l3 1.8"/></svg>',
+    table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M9 10v9"/></svg>'
+  };
+
+  function esc(value) {
+    return String(value == null ? "" : value).replace(/[&<>"']/g, function (ch) {
+      return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch];
+    });
+  }
+  function fmt(value, digits) { return Number(value).toFixed(digits == null ? 4 : digits); }
+  function money(value, signed) {
+    const number = Number(value);
+    const body = Math.abs(number).toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    const sign = number < 0 ? "−" : (signed && number > 0 ? "+" : "");
+    return sign + "¥" + body;
+  }
+  function plainPct(value, digits) { return Number(value).toFixed(digits == null ? 2 : digits) + "%"; }
+  function probeState(data) {
+    if (data.repair_probe_active) return { label: "启用", cls: "on" };
+    if (data.weekly_stock === "ON") return { label: "由正式ON接管", cls: "off" };
+    if (Number(data.brake_state) !== 0) return { label: "暂停", cls: "paused" };
+    const count = Number(data.repair_count || 0);
+    return count > 0 ? { label: "等待确认 " + count + "/3", cls: "wait" } : { label: "未触发", cls: "off" };
+  }
+  function minus(value, digits) { return fmt(value, digits == null ? 4 : digits).replace("-", "−"); }
+  function pct(value, digits) { return minus(value, digits == null ? 3 : digits) + "%"; }
+  function weight(value) { return Number(value).toFixed(1).replace(/\.0$/, ""); }
+  function pad(number) { return String(number).padStart(2, "0"); }
+  function clamp(value, low, high) { return Math.min(high, Math.max(low, value)); }
+  function partsInShanghai(ms) {
+    const d = new Date(ms + SHANGHAI_OFFSET_MS);
+    return { year: d.getUTCFullYear(), month: d.getUTCMonth() + 1, day: d.getUTCDate(), weekday: d.getUTCDay(), hour: d.getUTCHours(), minute: d.getUTCMinutes(), second: d.getUTCSeconds() };
+  }
+  function isoDate(parts) { return parts.year + "-" + pad(parts.month) + "-" + pad(parts.day); }
+  function stampLabel(iso) {
+    const ms = Date.parse(iso);
+    if (Number.isNaN(ms)) return "";
+    const p = partsInShanghai(ms);
+    return pad(p.month) + "-" + pad(p.day) + " " + pad(p.hour) + ":" + pad(p.minute);
+  }
+  function nextTradingRun(data, nowMs) {
+    nowMs = nowMs == null ? Date.now() : nowMs;
+    const closed = new Set(data.schedule.closed_weekdays || []);
+    const base = partsInShanghai(nowMs);
+    for (let i = 0; i < 372; i++) {
+      const cursor = new Date(Date.UTC(base.year, base.month - 1, base.day + i));
+      const y = cursor.getUTCFullYear(), m = cursor.getUTCMonth(), d = cursor.getUTCDate(), wd = cursor.getUTCDay();
+      const iso = y + "-" + pad(m + 1) + "-" + pad(d);
+      if (iso > data.schedule.coverage_end) return null;
+      if (wd === 0 || wd === 6 || closed.has(iso)) continue;
+      const candidate = Date.UTC(y, m, d, 12, 30, 0);
+      if (candidate > nowMs) return { epoch: candidate, iso: iso, weekday: WEEKDAYS[wd], time: data.schedule.time };
+    }
+    return null;
+  }
+  function nextRunLabel(next) {
+    return next ? next.iso + " " + next.weekday + " " + next.time : "待更新交易日历";
+  }
+
+  function renderHeader(data) {
+    return '<header class="topbar">' +
+      '<div class="brand"><div>' +
+      '<div class="kicker"><span>创业板趋势开关</span><span class="slash">/</span><span>每日收盘确认</span></div>' +
+      '<h1>收盘状态台<small>四层开关 · 一个唯一目标</small></h1></div></div>' +
+      '<div class="top-right"><div class="sync" id="syncBox" title="每60秒重新载入监测状态导出文件">' +
+      '<span class="pulse"></span><div><strong id="syncTitle">自动同步中</strong><small id="syncMeta">每60秒 · 读取于 ' + esc(stampLabel(data.generated_at)) + '</small></div></div>' +
+      '<div class="clock">北京时间 <b id="liveClock">--:--:--</b></div></div></header>';
+  }
+
+  function renderRibbon(data) {
+    const next = nextTradingRun(data);
+    return '<section class="ribbon" aria-label="数据新鲜度与下次确认">' +
+      '<div class="ribbon-item"><span class="r-label">数据截至</span><strong>' + esc(data.as_of) + '<em>' + esc(data.as_of_weekday) + '收盘</em></strong><span class="confirmed">' + esc(data.confirmation_label) + '</span></div>' +
+      '<div class="ribbon-item"><span class="r-label">确认口径</span><strong>正式收盘复权净值</strong><span class="confirmed">已核验 · 非盘中估值</span></div>' +
+      '<div class="ribbon-item next"><span class="r-label">下次收盘确认</span><strong id="nextRun">' + esc(nextRunLabel(next)) + '</strong><span class="countdown" id="countdown">正在计算倒计时…</span></div>' +
+      '<div class="ribbon-item"><span class="r-label">监测任务</span><strong>' + esc(data.strategy) + '</strong><span class="confirmed">每交易日 20:30 自动运行</span></div></section>';
+  }
+
+  function renderAllocation(data) {
+    const weights = data.target_pct.map(Number);
+    const segments = weights.map(function (v, i) {
+      if (v <= 0) return "";
+      return '<div class="alloc-seg ' + ASSETS[i].cls + '" style="width:' + v + '%">' + (v >= 10 ? weight(v) + "%" : "") + '</div>';
+    }).join("");
+    const tiles = weights.map(function (v, i) {
+      const a = ASSETS[i];
+      let note = a.note;
+      if (i === 2) note = "黄金ETF · 周频" + data.weekly_gold;
+      if (i === 3) note = "创业板ETF · " + (data.v6_tilt_active ? "倾斜启用" : (data.repair_probe_active ? "修复试探" : "暂未启用"));
+      return '<div class="asset-card ' + a.cls + (v === 0 ? " zero" : "") + '" style="--accent:' + COLORS[i] + '">' +
+        '<div class="asset-top"><i></i><b>' + a.name + '</b><code>' + a.code + '</code></div>' +
+        '<div class="asset-weight"><strong class="num">' + weight(v) + '</strong><span>%</span></div>' +
+        '<div class="asset-note">' + esc(note) + '</div></div>';
+    }).join("");
+    return '<article class="panel alloc">' +
+      '<div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div>' +
+      '<div class="alloc-head"><div><h2>当前目标权重</h2><p class="subcopy">周频状态 × 止跌档位 × 修复试探，直接映射到14种目标状态的唯一一行。</p></div>' +
+      '<div class="alloc-total">当前权益仓位<b><span class="num">' + weight(data.effective_equity_pct) + '</span><small>%</small></b></div></div>' +
+      '<div class="alloc-track" aria-label="目标权重分布">' + segments + '</div>' +
+      '<div class="asset-grid">' + tiles + '</div>' +
+      '<div class="alloc-foot">' +
+      '<span class="logic-chip">止跌系数 <b>λ=' + fmt(data.lambda, 2) + '</b> → 权益腿 ×' + weight(data.lambda * 100) + '%</span>' +
+      '<span class="logic-chip gold">黄金周频 <b>' + esc(data.weekly_gold) + '</b> → 黄金 ' + weight(weights[2]) + '%</span>' +
+      '<span class="logic-chip tilt">创业板倾斜 <b>' + esc(data.v6_tilt_status) + '</b>' + (data.v6_tilt_active ? ' → 创业板 ' + weight(weights[3]) + '%' : '') + '</span>' +
+      '<span class="logic-chip probe"><b>修复试探 ' + esc(probeState(data).label) + '</b>' + (data.repair_probe_active ? ' → 创业板 ' + weight(weights[3]) + '%' : '') + '</span>' +
+      '</div></article>';
+  }
+
+  function verdictCopy(data) {
+    const stock = data.weekly_stock, brake = data.brake_state;
+    if (data.v6_tilt_active) return "股票周频ON且止跌处于正常0档，创业板倾斜启用：红利低波减15个百分点、创业板加15个百分点；债券、黄金与总权益不变。";
+    if (data.repair_probe_active) return "股票周频仍OFF，但修复条件已连续3日成立且止跌回到正常0档，修复试探仓启用：相对防守表，债券减10个百分点、红利低波减5个百分点、创业板加15个百分点，黄金不变。试探仓只用一半风险预算，且不含正式ON后的创业板倾斜。";
+    if (stock === "OFF" && brake > 0) return "股票周频OFF且止跌处于" + data.brake_name + "：修复试探暂停，创业板倾斜也不启用；按防守权重表配置，权益腿按λ缩放，腾出的仓位全部转入债券。";
+    if (stock === "OFF") {
+      const count = Number(data.repair_count || 0);
+      if (count > 0) return "股票周频OFF且止跌正常，修复试探正在等待：连续满足修复条件 " + count + "/3 日；未满3日前维持防守权重，创业板倾斜不启用。";
+      return "股票周频OFF且止跌正常，修复试探未触发：需连续3个交易日满足价格与回撤修复条件；当前维持防守权重，创业板倾斜不启用。";
+    }
+    return "股票周频虽为ON，但止跌处于" + data.brake_name + "，创业板倾斜暂停，使用对应的止跌权重；权益腿按λ缩放，黄金保持不动。";
+  }
+
+  function renderDecision(data) {
+    if (data.decision) {
+      const d = data.decision;
+      let label = "操作结论";
+      if (d.action_kind === "state_change") label = "下一交易日操作提醒";
+      if (d.action_kind === "month_end_rebalance") label = "月度例行再平衡提醒";
+      return '<span class="decision-label">' + label + '</span><p class="decision-text">' + esc(d.action_text) + '</p>';
+    }
+    return '<span class="decision-label">起始基准 · 尚无盘后新增信号</span><p class="decision-text">这是 <b>' + esc(data.as_of) + '</b> 收盘已确认的目标；下一次盘后重算：<b>' + esc(data.next_trading_day_after_asof || "待定") + ' ' + esc(data.next_trading_day_weekday || "") + ' 20:30</b>。由你决定是否及如何执行。</p>';
+  }
+
+  function renderVerdict(data) {
+    const active = !!data.v6_tilt_active;
+    const probe = probeState(data);
+    const tone = active ? "tone-offense" : (data.repair_probe_active ? "tone-probe" : "tone-defense");
+    return '<article class="verdict panel ' + tone + '">' +
+      '<div class="eyebrow">当前判断 / REGIME</div>' +
+      '<div class="verdict-main"><div class="verdict-icon">' + ((active || data.repair_probe_active) ? ICONS.offense : ICONS.shield) + '</div><div>' +
+      '<span class="verdict-kicker">止跌档位 · ' + data.brake_state + '档 / 2</span><h2>' + esc(data.brake_name) + '</h2></div></div>' +
+      '<div class="verdict-pills"><span class="vpill accent"><i></i>λ ' + fmt(data.lambda, 2) + ' · 权益腿 ×' + weight(data.lambda * 100) + '%</span>' +
+      '<span class="vpill">黄金周频 ' + esc(data.weekly_gold) + ' → 黄金 ' + weight(data.target_pct[2]) + '%</span>' +
+      '<span class="vpill' + (data.repair_probe_active ? ' accent' : '') + '"><i></i>修复试探 ' + esc(probe.label) + '</span>' +
+      '<span class="vpill' + (active ? ' accent' : '') + '"><i></i>创业板倾斜 ' + esc(data.v6_tilt_status) + '</span></div>' +
+      '<p class="verdict-copy">' + esc(verdictCopy(data)) + '</p>' +
+      '<div class="chain"><span class="chain-node ' + (data.weekly_stock === "ON" ? "on" : "off") + '">股票周频 <b>' + esc(data.weekly_stock) + '</b></span><span class="chain-arrow">×</span>' +
+      '<span class="chain-node ' + (data.brake_state === 0 ? "on" : "off") + '">止跌 <b>' + esc(data.brake_state === 0 ? "正常" : data.brake_name) + '</b></span><span class="chain-arrow">›</span>' +
+      '<span class="chain-node ' + probe.cls + '">修复试探 <b>' + esc(probe.label) + '</b></span><span class="chain-arrow">›</span>' +
+      '<span class="chain-node ' + (active ? "on" : "paused") + '">创业板倾斜 <b>' + esc(data.v6_tilt_status) + '</b></span></div>' +
+      '<div class="decision-box"><div class="d-icon">' + ICONS.decision + '</div><div>' + renderDecision(data) + '</div></div></article>';
+  }
+
+  function conditionRow(label, current, met, stateText) {
+    return '<div class="cond-row' + (met ? " met" : "") + '"><span class="cond-mark">' + (met ? "✓" : "·") + '</span>' +
+      '<div class="cond-main"><b>' + label + '</b><small>' + current + '</small></div><span class="cond-state">' + (stateText || (met ? "已满足" : "未满足")) + '</span></div>';
+  }
+
+  function weeklyCard(data, key) {
+    const stock = key === "stock";
+    const status = stock ? data.weekly_stock : data.weekly_gold;
+    const m = data.indicators[key];
+    const ratio = Number(m.P_over_MA200), r252 = Number(m.R252_pct);
+    const classKey = stock ? "tone-stock" : "tone-gold";
+    const label = stock ? "股票周频" : "黄金周频";
+    const desc = stock ? "159915 · 创业板ETF复权总回报" : "518880 · 黄金ETF复权总回报";
+    const icon = stock ? ICONS.stock : ICONS.gold;
+    const badge = '<span class="status-badge ' + (status === "ON" ? "on" : "off") + '"><i></i>' + esc(status) + '</span>';
+    const low = 0.60, high = 1.15;
+    const position = clamp((ratio - low) / (high - low) * 100, 0, 100);
+    const bandLeft = (0.95 - low) / (high - low) * 100;
+    const bandWidth = (1.05 - 0.95) / (high - low) * 100;
+    const accentLeft = (1.05 - low) / (high - low) * 100;
+    let conditions, verdict, note;
+    if (status === "OFF") {
+      const a = ratio > 1.05, b = r252 > -20;
+      conditions = '<div class="cond-group-label">从 OFF 转 ON · 两项同时满足</div>' +
+        conditionRow('P / MA200 <span class="op">&gt; 1.05</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a) +
+        conditionRow('R252 <span class="op">&gt; −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b);
+      verdict = (a && b) ? '两项条件已满足' : '两项均未满足 → 维持 OFF';
+      note = '两项同时满足才转ON；中间区域维持OFF。ON→OFF条件仅在已ON时适用。';
+    } else {
+      const a = ratio < 0.95, b = r252 <= -20;
+      conditions = '<div class="cond-group-label">从 ON 转 OFF · 任一触发</div>' +
+        conditionRow('P / MA200 <span class="op">&lt; 0.95</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a, a ? "已触发" : "未触发") +
+        conditionRow('R252 <span class="op">≤ −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b, b ? "已触发" : "未触发");
+      verdict = (a || b) ? '退出条件已触发' : '两项退出条件均未触发 → 维持 ON';
+      note = 'ON时任一条件触发即转OFF；中间区域维持ON。OFF→ON条件仅在已OFF时适用。';
+    }
+    if (!stock) note += '<br>黄金周频只决定黄金仓位：' + status + ' → ' + weight(data.target_pct[2]) + '%。';
+    const edgeHint = status === "OFF" ? "距转ON上沿 " + fmt(Math.max(0, 1.05 - ratio), 4) : "距ON退出下沿 " + fmt(Math.max(0, ratio - 0.95), 4);
+    return '<article class="switch-card panel ' + classKey + '">' +
+      '<div class="switch-head"><div class="switch-icon">' + icon + '</div><div class="switch-title"><h3>' + label + '</h3><small>' + desc + '</small></div>' + badge + '</div>' +
+      '<div class="metric-lead"><span class="ml-label">P / MA200 · 相对200个交易日均线</span><strong class="num">' + fmt(ratio, 4) + '</strong><span class="ml-hint">' + edgeHint + '</span></div>' +
+      '<div class="gauge-wrap"><div class="ratio-gauge"><div class="g-track">' +
+      '<div class="neutral-band" style="left:' + bandLeft.toFixed(2) + '%;width:' + bandWidth.toFixed(2) + '%"></div>' +
+      '<div class="accent-zone" style="left:' + accentLeft.toFixed(2) + '%;width:' + (100 - accentLeft).toFixed(2) + '%"></div>' +
+      '<div class="g-marker" style="left:' + position.toFixed(2) + '%"></div></div>' +
+      '<div class="g-ticks"><span style="left:0%">0.60</span><span style="left:' + bandLeft.toFixed(2) + '%">0.95</span><span style="left:' + accentLeft.toFixed(2) + '%">1.05</span><span style="left:100%">1.15</span></div></div></div>' +
+      '<div class="conditions">' + conditions + '</div>' +
+      '<div class="switch-foot"><span class="foot-signal"></span><div><strong>' + verdict + '</strong><small>' + note + '<br>最近确认日：' + esc(stock ? data.weekly_stock_last_confirmed_date : data.weekly_gold_last_confirmed_date) + ' · 仅每周最后交易日重判。</small></div></div></article>';
+  }
+
+  function brakeCard(data) {
+    const b = Number(data.brake_state), bm = data.indicators.brake;
+    const dd = Number(bm.DD20_pct), ratio = Number(bm.P_over_MA20);
+    const position = clamp((-dd) / 20 * 100, 0, 100);
+    const stage = b === 0 ? "stage0" : (b === 2 ? "stage2" : "stage1");
+    let groups = "";
+    if (b === 0) {
+      const down = dd <= -10;
+      groups += '<div class="cond-group-label">进入一档 · 首次触发</div>' + conditionRow('DD20 <span class="op">≤ −10%</span>', '当前 ' + pct(dd, 4) + ' · 20日最高收盘回撤', down, down ? "已触发" : "未触发");
+    } else {
+      if (b === 1) {
+        const down = dd <= -15;
+        groups += '<div class="cond-group-label">升级观察 · 已在1档后再触发</div>' + conditionRow('DD20 <span class="op">≤ −15%</span>', '当前 ' + pct(dd, 4) + ' · 距阈值 ' + fmt(Math.abs(-15 - dd), 4) + '个百分点', down, down ? "已触发" : "未触发");
+      }
+      const priceOK = ratio > 1.05, ddOK = dd > -8;
+      groups += '<div class="cond-group-label">解除条件 · 两项同时满足</div>' +
+        conditionRow('P / MA20 <span class="op">&gt; 1.05</span>', '当前 P/MA20 = ' + fmt(ratio, 4) + ' · MA20=' + fmt(bm.MA20, 6), priceOK) +
+        conditionRow('DD20 <span class="op">&gt; −8%</span>', '当前 ' + pct(dd, 4) + ' · 回撤需收窄至−8%以内', ddOK);
+    }
+    let verdict, note;
+    if (b === 0) {
+      verdict = '当前正常0档 → λ=1.00，不缩放权益腿';
+      note = '首次触及−10%先降一档；即使首次直接跌破−15%，也先到1档。解除后回到正常表。';
+    } else if (b === 1) {
+      verdict = '当前维持一档 → λ=0.50，权益腿×50%';
+      note = '已在1档后，收盘DD20≤−15%才升2档；解除须P>MA20×1.05与DD20>−8%同时满足。';
+    } else {
+      verdict = '当前维持二档 → λ=0.25，权益腿×25%';
+      note = '已在2档只观察解除；回撤收窄到−12%不会自动降档，只有两项解除条件同时满足才回正常0档。';
+    }
+    return '<article class="switch-card panel tone-brake brake ' + stage + '">' +
+      '<div class="switch-head"><div class="switch-icon">' + ICONS.brake + '</div><div class="switch-title"><h3>日频止跌</h3><small>159915 · 每个交易日收盘更新</small></div>' +
+      '<span class="status-badge brake ' + stage + '"><i></i>' + esc(data.brake_name) + '</span></div>' +
+      '<div class="metric-lead brake"><span class="ml-label">DD20 · 距近20日最高收盘的回撤</span><strong class="num">' + pct(dd, 4) + '</strong><span class="ml-hint">λ=' + fmt(data.lambda, 2) + '</span></div>' +
+      '<div class="gauge-wrap"><div class="ratio-gauge brake"><div class="g-track"><div class="g-marker" style="left:' + position.toFixed(2) + '%"></div></div>' +
+      '<div class="g-ticks"><span style="left:0%">0%</span><span style="left:40%">−8%</span><span style="left:50%">−10%</span><span style="left:75%">−15%</span><span style="left:100%">−20%</span></div></div>' +
+      '<div class="brake-readout"><span>回撤越深 →</span><span>止跌权益乘数 <b>λ ' + fmt(data.lambda, 2) + ' · ×' + weight(data.lambda * 100) + '%</b></span></div></div>' +
+      '<div class="conditions">' + groups + '</div>' +
+      '<div class="switch-foot"><span class="foot-signal"></span><div><strong>' + verdict + '</strong><small>' + note + '<br>黄金不参与止跌缩放；权益腿=红利低波＋创业板，从不清零。</small></div></div></article>';
+  }
+
+  function renderProbe(data) {
+    const ps = probeState(data), bm = data.indicators.brake, count = Number(data.repair_count || 0);
+    const priceOK = Number(bm.P_over_MA20) > 1.05, ddOK = Number(bm.DD20_pct) > -8, cToday = priceOK && ddOK;
+    const active = !!data.repair_probe_active;
+    const stockGate = data.weekly_stock === "OFF", brakeGate = Number(data.brake_state) === 0, countGate = count >= 3;
+    const dots = [1, 2, 3].map(function (n) { return '<span class="probe-step' + (n <= count ? " done" : "") + '"><i></i><em>第' + n + '日</em></span>'; }).join('<span class="probe-step-line"></span>');
+    const tone = active ? "active" : (ps.cls === "paused" ? "paused" : (ps.cls === "on" ? "on" : "idle"));
+    const statusNote = active ? "修复试探仓已生效，目标已按试探权重列出。" : (data.weekly_stock === "ON" ? "正式股票周频已ON，直接按常规ON规则，不再需要试探覆盖。" : (brakeGate ? (count > 0 ? "股票周频仍OFF，正在累计修复确认；满3日后下一交易日收盘启用。" : "股票周频仍OFF；等待连续3个交易日收盘满足修复条件。") : "当前止跌" + data.brake_name + "，试探暂停；只有回到正常0档后才可能启用。"));
+    return '<section class="probe-panel panel">' +
+      '<div class="probe-head"><div class="probe-title"><div class="probe-icon">' + ICONS.brake + '</div><div><div class="eyebrow"><span class="idx">03</span>修复试探 / REPAIR PROBE</div><h2>连续3日修复试探</h2><p>股票周频还OFF、但短周期从急跌中确认修复时，先拿一半风险预算；正式周频ON后交回常规规则。</p></div></div>' +
+      '<span class="probe-badge ' + tone + '"><i></i>' + esc(ps.label) + '</span></div>' +
+      '<div class="probe-body"><div class="probe-progress"><span class="probe-cap">连续满足修复条件的交易日</span><div class="probe-count"><strong class="num">' + count + '</strong><span>/ 3 日</span></div><div class="probe-steps">' + dots + '</div><div class="probe-status-note">' + esc(statusNote) + '</div></div>' +
+      '<div class="probe-middle"><div class="cond-group-label">日频修复条件 C · 两项同时成立才算1日</div>' +
+      conditionRow('P / MA20 <span class="op">&gt; 1.05</span>', '当前 P/MA20 = ' + fmt(bm.P_over_MA20, 4) + ' · 今日' + (priceOK ? '满足' : '未满足'), priceOK) +
+      conditionRow('DD20 <span class="op">&gt; −8%</span>', '当前 ' + pct(bm.DD20_pct, 4) + ' · 今日' + (ddOK ? '满足' : '未满足'), ddOK) +
+      '<div class="probe-gates"><span class="gate ' + (stockGate ? 'ok' : 'no') + '"><i>' + (stockGate ? '✓' : '×') + '</i>股票周频 OFF</span><span class="gate ' + (brakeGate ? 'ok' : 'no') + '"><i>' + (brakeGate ? '✓' : '×') + '</i>止跌正常0档</span><span class="gate ' + (countGate ? 'ok' : 'no') + '"><i>' + (countGate ? '✓' : '×') + '</i>连续计数 ≥ 3</span></div>' +
+      '<p class="probe-trigger">三项同时满足 → <b>下一交易日收盘启用试探仓</b>。今日C：' + (cToday ? '成立' : '不成立') + '。</p></div>' +
+      '<div class="probe-targets"><div class="cond-group-label">启用后的目标权重 · 不含提前倾斜</div>' +
+      '<div class="probe-weight ' + (data.weekly_gold === 'OFF' ? 'match' : '') + '"><span>若黄金周频 <b>OFF</b></span><div><em>债 ' + weight(35) + '%</em><em>低波 ' + weight(35) + '%</em><em>金 ' + weight(15) + '%</em><em>创 ' + weight(15) + '%</em></div></div>' +
+      '<div class="probe-weight ' + (data.weekly_gold === 'ON' ? 'match' : '') + '"><span>若黄金周频 <b>ON</b></span><div><em>债 ' + weight(25) + '%</em><em>低波 ' + weight(35) + '%</em><em>金 ' + weight(25) + '%</em><em>创 ' + weight(15) + '%</em></div></div>' +
+      '<p>这是防守表向正常ON基础表走一半：创业板最多15%，正式ON前不启用创业板倾斜；黄金仓位始终只由自身周频决定。</p></div></div>' +
+      '<div class="probe-exit"><b>退出与优先级</b><span>正式股票周频ON ＞ 修复试探 ＞ OFF防守。生效期间任一交易日收盘C不再成立 → 下一交易日收盘退出试探；正式周频ON → 交回常规规则；任何时候止跌一档或二档 → 试探无效，使用对应防守权重。</span></div></section>';
+  }
+
+  function renderHoldings(data) {
+    const h = data.holdings;
+    if (!h) return "";
+    const total = Number(h.totals.visible_investable_assets);
+    const segments = h.groups.map(function (g) {
+      const width = g.value / total * 100;
+      return '<div class="hold-seg" style="width:' + width.toFixed(3) + '%;background:' + HOLD_COLORS[g.key] + '" title="' + esc(g.label + " " + money(g.value) + " " + plainPct(g.weight_pct)) + '">' + (width >= 6 ? '<span>' + plainPct(g.weight_pct) + '</span>' : '') + '</div>';
+    }).join("");
+    const legend = h.groups.map(function (g) {
+      return '<span class="hold-legend-item"><i style="background:' + HOLD_COLORS[g.key] + '"></i><b>' + esc(g.label) + '</b><span>' + plainPct(g.weight_pct) + '</span></span>';
+    }).join("");
+
+    function positionRow(p) {
+      const tag = p.v6_bucket ? '<span class="bucket-tag direct">策略持有 · ' + esc(p.v6_bucket) + '</span>' : '';
+      let sub = "";
+      if (p.channel === "场内") {
+        sub = p.quantity + p.unit + ' · 成本 ' + fmt(p.cost, 3) + ' → 现价 ' + fmt(p.price, 3) + ' · 盈亏 ' + signedPct(p.pnl_pct, 3);
+      } else {
+        sub = '持有收益 ' + signedMoney(p.pnl) + '（' + signedPct(p.pnl_pct, 2) + '）';
+      }
+      return '<div class="position-row"><span class="pos-dot" style="background:' + HOLD_COLORS[p.group] + '"></span><div class="pos-main"><div class="pos-name"><b>' + esc(p.name) + '</b><code>' + esc(p.code) + '</code>' + tag + '</div><small>' + esc(sub) + '</small></div><div class="pos-value"><strong>' + money(p.value) + '</strong><span>' + plainPct(p.weight_pct) + '</span></div></div>';
+    }
+    function signedPct(value, digits) { return (Number(value) > 0 ? "+" : "") + minus(value, digits) + "%"; }
+    function signedMoney(value) { return money(value, true); }
+
+    const accounts = h.accounts.map(function (a) {
+      const isOn = a.id === "on_exchange";
+      const positions = h.positions.filter(function (p) { return p.channel === (isOn ? "场内" : "场外"); }).slice().sort(function (x, y) { return y.value - x.value; });
+      const meta = isOn
+        ? '<span>持仓市值 <b>' + money(a.market_value) + '</b></span><span>可用现金 <b>' + money(a.cash_available) + '</b></span><span>仓位 <b>' + plainPct(a.position_pct, 1) + '</b></span>'
+        : '<span>基金持仓 <b>' + money(a.holding_value) + '</b></span><span>卖出将到账 <b>' + money(a.in_transit) + '</b></span><span>持有收益 <b class="neg">' + money(a.holding_pnl) + '</b></span>';
+      return '<div class="account-card"><div class="account-head"><div><span class="account-kind">' + (isOn ? "场内券商" : "场外基金") + '</span><h3>' + esc(a.name) + '</h3><small>' + esc(a.observed_at) + ' 截图</small></div><div class="account-total"><span>账户总资产</span><strong>' + money(a.total_assets) + '</strong></div></div><div class="account-meta">' + meta + '</div><div class="position-list">' + positions.map(positionRow).join("") + '</div></div>';
+    }).join("");
+
+    const targetNames = ["债券", "红利低波", "黄金", "创业板"];
+    const targetColors = [COLORS[0], COLORS[1], COLORS[2], COLORS[3]];
+    const target = h.v6_comparison.target_pct.map(Number), actual = h.v6_comparison.actual_direct_pct.map(Number);
+    const comparisons = targetNames.map(function (name, i) {
+      function bar(label, value, cls) {
+        const shown = Number.isInteger(value) ? String(value) : value.toFixed(2);
+        return '<div class="bar-row ' + cls + '"><span>' + label + '</span><div class="bar-rail"><i style="width:' + clamp(value, 0, 100) + '%;background:' + targetColors[i] + '"></i></div><b>' + shown + '%</b></div>';
+      }
+      return '<div class="cmp-asset"><div class="cmp-name"><span>' + name + '</span><small>目标 / 实际持有</small></div>' + bar("目标", target[i], "target") + bar("实际", actual[i], "actual") + '</div>';
+    }).join("");
+
+    return '<section class="holdings panel">' +
+      '<div class="holdings-head"><div><div class="eyebrow"><span class="idx">04</span>实际持仓 / PORTFOLIO</div><h2>现在持仓 <span class="holdings-date">最近确认快照 · ' + esc(h.as_of) + ' ' + esc(h.observed_window) + '截图</span></h2><p class="subcopy">把实际账户与策略监视状态放在一起看；两者日期与口径分开标明。</p></div>' +
+      '<div class="holdings-total"><span>可见可投资资产</span><strong class="num">' + money(total) + '</strong><small>用户截图口径 · 非实时对账</small></div></div>' +
+      '<div class="holdings-strip"><div class="hold-track">' + segments + '</div><div class="hold-legend">' + legend + '</div></div>' +
+      '<div class="holdings-body"><div class="accounts-grid">' + accounts + '</div>' +
+      '<aside class="compare-card"><div class="compare-head"><div><span class="compare-kicker">策略目标 / GAP</span><h3>目标 vs 实际持仓</h3></div><span class="compare-unit">占总资产</span></div><div class="compare-grid">' + comparisons + '</div>' +
+      '<div class="outside-box"><div class="outside-top"><strong>' + plainPct(h.v6_comparison.other_equity_pct) + '</strong><span>其他权益不在策略四类目标内</span></div><p>科创50/科创50增强、双创50、港股通科技、标普500 A/C、主动混合合计 <b>' + money(h.v6_comparison.other_equity_value) + '</b>。</p><p class="cash-note">现金/在途 <b>' + money(h.cash.total) + '</b>（' + plainPct(h.cash.weight_pct) + '）单独列示，不当作债券基金。</p></div></aside></div>' +
+      '<div class="holdings-note"><span class="note-mark">i</span><p><b>口径提醒：</b>持仓为 ' + esc(h.as_of) + ' 截图确认的最近快照，金额未按之后行情重估，也未核对之后是否成交；12月24日晚讨论的调仓方案在交接中标记为待执行，<b>未计入实际持仓</b>。此处仅并列展示，不代表你已决定采用这套策略或应立即交易，系统不自动下单。</p></div></section>';
+  }
+
+  function renderTimeline(data) {
+    const items = [];
+    (data.events || []).forEach(function (ev) {
+      let title = ev.type === "state_change" ? "状态切换 · 新信号确认" : "月度例行再平衡提醒";
+      if (ev.type === "state_change" && ev.month_end_rebalance_day) title += " · 恰逢月末";
+      let desc = (ev.reasons || []).join("；");
+      if (!desc) desc = ev.type === "month_end_rebalance" ? "状态无变化；下一交易日收盘按当前目标做月度例行再平衡。" : "已确认状态切换。";
+      items.push('<li class="' + (ev.type === "state_change" ? "signal" : "current") + '"><span class="tl-marker"><i></i></span><span class="tl-time">' + esc(ev.signal_date) + '</span><div class="tl-content"><strong>' + esc(title) + '</strong><p>' + esc(desc) + ' <b>→ ' + esc(ev.target_text || data.target_text) + '</b></p></div></li>');
+    });
+      if (data.is_anchor || !items.length) {
+      const anchor = data.is_anchor;
+      items.push('<li class="current"><span class="tl-marker"><i></i></span><span class="tl-time">' + esc(data.as_of) + '</span><div class="tl-content"><strong>' + (anchor ? "已确认起始快照" : "常规收盘确认") + '</strong><p>股票周频 ' + esc(data.weekly_stock) + ' · 黄金周频 ' + esc(data.weekly_gold) + ' · 止跌' + esc(data.brake_name) + ' · 修复试探' + esc(probeState(data).label) + '；' + (anchor ? "确定性起点，尚无盘后新增信号" : "较上次无新信号") + '。 <b>唯一目标：' + esc(data.target_text) + '</b></p></div></li>');
+    }
+    const next = nextTradingRun(data);
+    items.push('<li class="upcoming"><span class="tl-marker"><i></i></span><span class="tl-time">' + esc(next ? next.iso : "待维护") + '</span><div class="tl-content"><strong>下一次盘后重算' + (next ? ' · ' + esc(next.weekday) + ' ' + esc(next.time) : '') + '</strong><p>自动获取159915与518880复权净值，依次重判股票周频、黄金周频、日频止跌与连续修复条件，再查14种目标状态。' + (data.is_anchor ? ' 这是起始快照后的首次收盘更新。' : '') + '</p></div></li>');
+    return items.join("");
+  }
+
+  function renderLower(data) {
+    const schedule = data.schedule || {};
+    const activeLabel = schedule.status === "active" ? "自动任务已启用" : "自动任务状态：" + esc(schedule.status || "未知");
+    return '<section class="lower-grid">' +
+      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">05</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">仅记录确认变化</span></div><ol class="timeline">' + renderTimeline(data) + '</ol></article>' +
+      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">06</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">' + activeLabel + '</span></div>' +
+      '<div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
+      '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
+      '<div class="basis-row"><span class="basis-no">03</span><div><strong>四层判断，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足修复条件时启用。</span></div></div></div></article></section>';
+  }
+
+  function tableRow(row, data) {
+    const stockOn = row.stock === "ON", goldOn = row.gold === "ON";
+    const tilt = stockOn && row.brake_state === 0;
+    const probe = row.kind === "修复试探";
+    const extra = probe ? '<span class="mini-state on">半档试探</span>' : (tilt ? '<span class="mini-state on">倾斜启用</span>' : '<span style="color:#778f96">—</span>');
+    return '<tr class="' + (row.is_current ? "current" : "") + '"><td>' + (probe ? '<span class="mini-state on">修复试探</span>' : '<span style="color:#8ca4a7">常规</span>') + '</td>' +
+      '<td><span class="mini-state ' + (stockOn ? "on" : "off") + '">' + row.stock + '</span>' + (row.is_current ? '<span class="row-tag">当前</span>' : '') + '</td>' +
+      '<td><span class="mini-state ' + (goldOn ? "on" : "off") + '">' + row.gold + '</span></td>' +
+      '<td>' + esc(row.brake) + '</td><td>' + fmt(row.lambda, 2) + '</td>' +
+      row.weights.map(function (w) { return '<td><strong>' + weight(w) + '%</strong></td>'; }).join("") +
+      '<td>' + extra + '</td></tr>';
+  }
+
+  function renderDialog(data) {
+    return '<dialog class="rules" id="rulesDialog"><div class="dialog-head"><div><div class="eyebrow">规则速查 / 14 STATES</div><h2>完整目标权重表 · 14种状态</h2><p>顺序：债券 / 红利低波 / 黄金 / 创业板。常规12种状态沿用原有规则，另加2种“修复试探”状态：股票周频OFF、止跌正常、连续3日满足修复条件，仅启用半档试探仓，不含提前的创业板倾斜。</p></div><button class="close-btn" id="closeRules" aria-label="关闭">×</button></div>' +
+      '<div class="table-scroll"><table class="states"><thead><tr><th>规则分支</th><th>股票周频</th><th>黄金周频</th><th>止跌档位</th><th>λ</th><th>债</th><th>红利低波</th><th>黄金</th><th>创业板</th><th>附加规则</th></tr></thead><tbody>' + data.table.map(function (r) { return tableRow(r, data); }).join("") + '</tbody></table></div>' +
+      '<div class="dialog-foot">止跌：正常0档 → 首次DD20≤−10%到一档；已在一档后DD20≤−15%到二档；解除须同时P>MA20×1.05且DD20>−8%。修复试探：C=上述两项同时成立，连续3个交易日C成立且股票周频OFF、止跌正常才进入；任一交易日C不再成立则下一交易日收盘退出。实盘二档可按最接近1个百分点取整，不改变信号阈值。</div></dialog>';
+  }
+
+  function renderFooter(data) {
+    const s = data.source;
+    return '<footer class="footer"><div><b>创业板趋势开关 · 收盘状态台</b>　数据：' + esc(s.name) + '<br>' + esc(s.price_basis) + '</div>' +
+      '<div class="foot-right">' + esc(s.disclaimer) + '<br>页面每' + (data.schedule.refresh_seconds || 60) + '秒同步监测状态；刷新只代表读取，有新信号以数据日期与状态轨迹为准。</div></footer>';
+  }
+
+  function attachEvents() {
+    const open = document.getElementById("openRules");
+    const dialog = document.getElementById("rulesDialog");
+    const close = document.getElementById("closeRules");
+    if (open && dialog) open.addEventListener("click", function () { if (dialog.showModal) dialog.showModal(); else dialog.setAttribute("open", ""); });
+    if (close && dialog) close.addEventListener("click", function () { if (dialog.close) dialog.close(); else dialog.removeAttribute("open"); });
+    if (dialog) dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
+    const sync = document.getElementById("syncBox");
+    if (sync) sync.addEventListener("click", function () { if (typeof window.V6_CLOUD_REFRESH === "function") window.V6_CLOUD_REFRESH(true); else refreshData(true); });
+  }
+
+  function render(data) {
+    if (!data) {
+      root.innerHTML = '<div style="padding:80px;text-align:center;color:#91a8ae">未找到监测数据，请先运行看板数据生成脚本。</div>';
+      return;
+    }
+    root.innerHTML = '<div class="shell">' + renderHeader(data) + renderRibbon(data) +
+      '<main><section class="hero">' + renderAllocation(data) + renderVerdict(data) + '</section>' +
+      '<div class="section-head"><div><div class="eyebrow"><span class="idx">02</span>核心开关 / SWITCHBOARD</div><h2>规则正在看什么</h2></div>' +
+      '<div class="section-tools"><span class="mini-note">周频只在最后交易日确认 · 止跌与修复条件每个交易日收盘更新</span><button class="ghost-btn" id="openRules">' + ICONS.table + '查看14状态目标表</button></div></div>' +
+      '<section class="switches">' + weeklyCard(data, "stock") + weeklyCard(data, "gold") + brakeCard(data) + '</section>' +
+      renderProbe(data) +
+      renderHoldings(data) +
+      renderLower(data) + '</main>' + renderFooter(data) + renderDialog(data) + '</div>';
+    attachEvents();
+    updateLive();
+  }
+
+  function updateLive() {
+    const clock = document.getElementById("liveClock");
+    if (clock) { const p = partsInShanghai(Date.now()); clock.textContent = pad(p.hour) + ":" + pad(p.minute) + ":" + pad(p.second); }
+    const counter = document.getElementById("countdown");
+    if (counter && window.V6_DASHBOARD_DATA) {
+      const next = nextTradingRun(window.V6_DASHBOARD_DATA);
+      if (!next) { counter.textContent = "交易日历待维护"; }
+      else {
+        let remaining = Math.max(0, Math.floor((next.epoch - Date.now()) / 1000));
+        const days = Math.floor(remaining / 86400); remaining -= days * 86400;
+        const hours = Math.floor(remaining / 3600); remaining -= hours * 3600;
+        const minutes = Math.floor(remaining / 60), seconds = remaining % 60;
+        counter.innerHTML = (days > 0 ? '还有 <b>' + days + '天 ' + pad(hours) + ':' + pad(minutes) + ':' + pad(seconds) + '</b>' : '即将进入确认窗口');
+      }
+    }
+  }
+
+  let refreshBusy = false;
+  function refreshData(manual) {
+    if (refreshBusy) return;
+    refreshBusy = true;
+    const old = document.getElementById("v6LiveData");
+    if (old) old.remove();
+    const script = document.createElement("script");
+    script.id = "v6LiveData";
+    script.src = "v6_dashboard_data.js?ts=" + Date.now();
+    script.onload = function () {
+      refreshBusy = false;
+      render(window.V6_DASHBOARD_DATA);
+      const box = document.getElementById("syncBox");
+      if (box) { box.classList.remove("error"); const t = box.querySelector("strong"); if (t) t.textContent = manual ? "已手动同步" : "自动同步中"; }
+    };
+    script.onerror = function () {
+      refreshBusy = false;
+      script.remove();
+      const box = document.getElementById("syncBox");
+      if (box) { box.classList.add("error"); const t = box.querySelector("strong"); if (t) t.textContent = "状态文件暂不可读"; }
+    };
+    document.body.appendChild(script);
+  }
+
+  window.V6DashboardAPI = { render: render, updateLive: updateLive };
+  setInterval(updateLive, 1000);
+  if (!window.V6_CLOUD_MODE) {
+    render(window.V6_DASHBOARD_DATA);
+    setInterval(function () { refreshData(false); }, (window.V6_DASHBOARD_DATA && window.V6_DASHBOARD_DATA.schedule.refresh_seconds || 60) * 1000);
+  }
+})();
