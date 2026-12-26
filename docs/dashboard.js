@@ -263,7 +263,10 @@
     const label = stock ? "股票周频" : "黄金周频";
     const desc = stock ? "159915 · 创业板ETF复权总回报" : "518880 · 黄金ETF复权总回报";
     const icon = stock ? ICONS.stock : ICONS.gold;
-    const badge = '<span class="status-badge ' + (status === "ON" ? "on" : "off") + '"><i></i>' + esc(status) + '</span>';
+    const goldWeight = Number(data.gold_actual_weight);
+    const badgeClass = stock ? (status === "ON" ? "on" : "off") : (goldWeight === 25 ? "on" : (goldWeight === 15 ? "state-wait" : "off"));
+    const badgeText = stock ? status : weight(goldWeight) + "%";
+    const badge = '<span class="status-badge ' + badgeClass + '"><i></i>' + esc(badgeText) + '</span>';
     const low = 0.60, high = 1.15;
     const position = clamp((ratio - low) / (high - low) * 100, 0, 100);
     const bandLeft = (0.95 - low) / (high - low) * 100;
