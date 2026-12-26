@@ -6,10 +6,10 @@
   const SHANGHAI_OFFSET_MS = 8 * 3600 * 1000;
   const COLORS = ["#6dc0ea", "#4fd4b2", "#efb958", "#ff8b72"];
   const ASSETS = [
-    { cls: "bond", name: "债券", code: "511010", note: "国债ETF · 防守余量" },
-    { cls: "lowvol", name: "红利低波", code: "563020", note: "红利低波ETF · 权益腿" },
-    { cls: "gold", name: "黄金", code: "518880", note: "黄金ETF · 独立周频" },
-    { cls: "chinext", name: "创业板", code: "159915", note: "创业板ETF · 创业板倾斜" }
+    { cls: "bond", name: "债券", code: "511010" },
+    { cls: "lowvol", name: "红利低波", code: "563020" },
+    { cls: "gold", name: "黄金", code: "518880" },
+    { cls: "chinext", name: "创业板", code: "159915" }
   ];
   const HOLD_COLORS = { lowvol: "#4fd4b2", chinext: "#ff8b72", growth: "#6dc0ea", hk_tech: "#a793f4", sp500: "#efb958", active: "#d98fa8", cash: "#8197a3" };
   const ICONS = {
