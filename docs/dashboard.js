@@ -20,7 +20,8 @@
     gold: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M8.8 15.2 11.1 9h.2l2.2 6.2M9.5 13.3h3.4"/><path d="M15.8 10v4.5M15.8 12.3h1.5"/></svg>',
     brake: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.7 3.1 8.3 7.5 9.8 4.4-1.5 7.5-5.1 7.5-9.8V6L12 3Z"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/></svg>',
     decision: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.6v4.8l3 1.8"/></svg>',
-    table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M9 10v9"/></svg>'
+    table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M9 10v9"/></svg>',
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.7-4.2L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.7 4.2L20 16"/><path d="M20 20v-4h-4"/></svg>'
   };
 
   function esc(value) {
@@ -123,7 +124,8 @@
       '<h1>A股市场状态监测台<small>五层开关 · 一个唯一目标</small></h1></div></div>' +
       '<div class="top-right"><div class="sync" id="syncBox" title="每60秒重新载入监测状态导出文件">' +
       '<span class="pulse"></span><div><strong id="syncTitle">自动同步中</strong><small id="syncMeta">每60秒 · 读取于 ' + esc(stampLabel(data.generated_at)) + '</small></div></div>' +
-      '<div class="clock">北京时间 <b id="liveClock">--:--:--</b></div></div></header>';
+      '<div class="clock">北京时间 <b id="liveClock">--:--:--</b></div>' +
+      '<button class="refresh-btn" id="refreshNow" type="button" title="重新加载最新页面和数据；手机桌面也可用。更新后需要重新输入密码。">' + ICONS.refresh + '<span>刷新</span></button></div></header>';
   }
 
   function renderRibbon(data) {
@@ -521,6 +523,17 @@
     if (dialog) dialog.addEventListener("click", function (e) { if (e.target === dialog) dialog.close(); });
     const sync = document.getElementById("syncBox");
     if (sync) sync.addEventListener("click", function () { if (typeof window.V6_CLOUD_REFRESH === "function") window.V6_CLOUD_REFRESH(true); else refreshData(true); });
+    const refreshNow = document.getElementById("refreshNow");
+    if (refreshNow) refreshNow.addEventListener("click", function () {
+      if (refreshNow.disabled) return;
+      refreshNow.disabled = true;
+      refreshNow.classList.add("refreshing");
+      const label = refreshNow.querySelector("span");
+      if (label) label.textContent = "刷新中…";
+      const url = new URL(window.location.href);
+      url.searchParams.set("_refresh", String(Date.now()));
+      window.location.replace(url.toString());
+    });
   }
 
   function render(data) {
