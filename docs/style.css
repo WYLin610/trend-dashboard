@@ -73,6 +73,13 @@ h1 small { font-size: 15px; font-weight: 500; color: #8ca7ad; margin-left: 13px;
 .sync small { display: block; color: var(--dim); font-size: 11px; margin-top: 1px; }
 .clock { color: #a4b8bd; font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .clock b { color: #e5ece8; font-weight: 600; margin-left: 5px; }
+.refresh-btn { cursor: pointer; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 11px 14px; border: 1px solid rgba(113, 207, 198, .28); border-radius: 13px; background: rgba(10, 31, 43, .78); color: #cdece7; font: 600 13px/1.2 "Microsoft YaHei UI", "PingFang SC", sans-serif; white-space: nowrap; transition: border-color .18s ease, background .18s ease, transform .12s ease; -webkit-tap-highlight-color: transparent; }
+.refresh-btn svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.refresh-btn:hover { border-color: rgba(113, 207, 198, .52); background: rgba(18, 48, 59, .88); color: #e3faf6; }
+.refresh-btn:active { transform: scale(.97); }
+.refresh-btn:disabled { cursor: wait; opacity: .72; }
+.refresh-btn.refreshing svg { animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
 @keyframes breathe { 50% { box-shadow: 0 0 0 7px rgba(79, 212, 178, 0); opacity: .75; } }
 
 /* ── Status ribbon ────────────────────── */
@@ -572,6 +579,8 @@ table.states td strong { font-weight: 650; color: #eaf2eb; }
   .ribbon .confirmed, .ribbon .countdown { font-size: 10px; }
   .ribbon .countdown b { margin-left: 2px; }
   .alloc { padding: 23px 19px 19px; }
+  .top-right { gap: 10px; flex-wrap: wrap; }
+  .refresh-btn { padding: 11px 13px; }
   .close-actions { padding: 21px 18px 18px; }
   .close-head { flex-direction: column; gap: 10px; }
   .close-body { grid-template-columns: 1fr; }
