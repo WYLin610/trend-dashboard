@@ -270,7 +270,7 @@
     const tone = active ? "active" : (ps.cls === "paused" ? "paused" : (ps.cls === "on" ? "on" : "idle"));
     const statusNote = active ? "修复试探仓已生效，目标已按试探权重列出。" : (data.weekly_stock === "ON" ? "正式股票周频已ON，直接按常规ON规则，不再需要试探覆盖。" : (brakeGate ? (count > 0 ? "股票周频仍OFF，正在累计修复确认；满3日后下一交易日收盘启用。" : "股票周频仍OFF；等待连续3个交易日收盘满足修复条件。") : "当前止跌" + data.brake_name + "，试探暂停；只有回到正常0档后才可能启用。"));
     return '<section class="probe-panel panel">' +
-      '<div class="probe-head"><div class="probe-title"><div class="probe-icon">' + ICONS.brake + '</div><div><div class="eyebrow"><span class="idx">03</span>修复试探 / REPAIR PROBE</div><h2>连续3日修复试探</h2><p>股票周频还OFF、但短周期从急跌中确认修复时，先拿一半风险预算；正式周频ON后交回常规规则。</p></div></div>' +
+      '<div class="probe-head"><div class="probe-title"><div class="probe-icon">' + ICONS.brake + '</div><div><div class="eyebrow">修复试探 / REPAIR PROBE</div><h2>连续3日修复试探</h2><p>股票周频还OFF、但短周期从急跌中确认修复时，先拿一半风险预算；正式周频ON后交回常规规则。</p></div></div>' +
       '<span class="probe-badge ' + tone + '"><i></i>' + esc(ps.label) + '</span></div>' +
       '<div class="probe-body"><div class="probe-progress"><span class="probe-cap">连续满足修复条件的交易日</span><div class="probe-count"><strong class="num">' + count + '</strong><span>/ 3 日</span></div><div class="probe-steps">' + dots + '</div><div class="probe-status-note">' + esc(statusNote) + '</div></div>' +
       '<div class="probe-middle"><div class="cond-group-label">日频修复条件 C · 两项同时成立才算1日</div>' +
@@ -331,7 +331,7 @@
     }).join("");
 
     return '<section class="holdings panel">' +
-      '<div class="holdings-head"><div><div class="eyebrow"><span class="idx">04</span>实际持仓 / PORTFOLIO</div><h2>现在持仓 <span class="holdings-date">最近确认快照 · ' + esc(h.as_of) + ' ' + esc(h.observed_window) + '截图</span></h2><p class="subcopy">把实际账户与策略监视状态放在一起看；两者日期与口径分开标明。</p></div>' +
+      '<div class="holdings-head"><div><div class="eyebrow"><span class="idx">03</span>实际持仓 / PORTFOLIO</div><h2>现在持仓 <span class="holdings-date">最近确认快照 · ' + esc(h.as_of) + ' ' + esc(h.observed_window) + '截图</span></h2><p class="subcopy">把实际账户与策略监视状态放在一起看；两者日期与口径分开标明。</p></div>' +
       '<div class="holdings-total"><span>可见可投资资产</span><strong class="num">' + money(total) + '</strong><small>用户截图口径 · 非实时对账</small></div></div>' +
       '<div class="holdings-strip"><div class="hold-track">' + segments + '</div><div class="hold-legend">' + legend + '</div></div>' +
       '<div class="holdings-body"><div class="accounts-grid">' + accounts + '</div>' +
@@ -362,8 +362,8 @@
     const schedule = data.schedule || {};
     const activeLabel = schedule.status === "active" ? "自动任务已启用" : "自动任务状态：" + esc(schedule.status || "未知");
     return '<section class="lower-grid">' +
-      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">05</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">仅记录确认变化</span></div><ol class="timeline">' + renderTimeline(data) + '</ol></article>' +
-      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">06</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">' + activeLabel + '</span></div>' +
+      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">04</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">仅记录确认变化</span></div><ol class="timeline">' + renderTimeline(data) + '</ol></article>' +
+      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">' + activeLabel + '</span></div>' +
       '<div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
       '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
       '<div class="basis-row"><span class="basis-no">03</span><div><strong>四层判断，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足修复条件时启用。</span></div></div></div></article></section>';
@@ -414,8 +414,7 @@
       '<main><section class="hero">' + renderAllocation(data) + '</section>' +
       '<div class="section-head"><div><div class="eyebrow"><span class="idx">02</span>核心开关 / SWITCHBOARD</div><h2>规则正在看什么</h2></div>' +
       '<div class="section-tools"><span class="mini-note">周频只在最后交易日确认 · 止跌与修复条件每个交易日收盘更新</span><button class="ghost-btn" id="openRules">' + ICONS.table + '查看14状态目标表</button></div></div>' +
-      '<section class="switches">' + weeklyCard(data, "stock") + weeklyCard(data, "gold") + brakeCard(data) + '</section>' +
-      renderProbe(data) +
+      '<section class="switches">' + weeklyCard(data, "stock") + weeklyCard(data, "gold") + brakeCard(data) + renderProbe(data) + '</section>' +
       renderHoldings(data) +
       renderLower(data) + '</main>' + renderFooter(data) + renderDialog(data) + '</div>';
     attachEvents();
