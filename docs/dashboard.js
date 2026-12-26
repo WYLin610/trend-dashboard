@@ -90,27 +90,27 @@
     const b = Number(data.brake_state), lambda = Number(data.lambda), tilt = !!data.v6_tilt_active, probe = !!data.repair_probe_active, bname = data.brake_name;
     let bond, lowvol, chinext;
     if (b > 0) {
-      bond = "承接防守资金：止跌" + bname + "腾出的仓位转入";
-      lowvol = "权益缩放：止跌" + bname + "×" + fmt(lambda, 2) + " → " + weight(w[1]) + "%";
+      bond = "止跌" + bname + "，腾出仓位归债";
+      lowvol = "止跌" + bname + "，权益缩至" + weight(lambda * 100) + "%";
     } else if (probe) {
-      bond = "剩余归仓：比纯防守少10个百分点";
-      lowvol = "半档试探：防守与正常ON基础各取一半 → " + weight(w[1]) + "%";
+      bond = "半档试探，比纯防守少10%";
+      lowvol = "半档试探，防守与ON基础折中";
     } else if (tilt) {
-      bond = "剩余归仓：股票与黄金按正常档后的余额";
+      bond = "股金正常档，其余仓位归债";
       lowvol = "让出15个百分点给创业板";
     } else if (stock === "OFF") {
-      bond = "剩余归仓：股票OFF后的防守余额";
-      lowvol = "防守主仓：股票OFF时的权益底仓";
+      bond = "股票OFF，防守余额归债";
+      lowvol = "股票OFF时的防守主仓";
     } else {
-      bond = "剩余归仓：其余三类之外的防守余额";
+      bond = "扣除其余三类后的余额";
       lowvol = "正常档权益底仓";
     }
-    if (tilt) chinext = "正式ON且止跌正常：倾斜加15个百分点";
-    else if (probe) chinext = "连续3日修复确认：启用试探仓15%";
-    else if (stock === "ON" && b > 0) chinext = "ON底仓：止跌" + bname + "×" + fmt(lambda, 2) + " → " + weight(w[3]) + "%";
-    else if (stock === "OFF") chinext = "股票周频OFF，修复试探" + probeState(data).label + " → 暂不配置";
+    if (tilt) chinext = "正式ON且正常，倾斜加15%";
+    else if (probe) chinext = "连续3日修复，试探仓15%";
+    else if (stock === "ON" && b > 0) chinext = "ON底仓，止跌" + bname + " × " + fmt(lambda, 2);
+    else if (stock === "OFF") chinext = "股票OFF，修复试探" + probeState(data).label + " → 暂不配";
     else chinext = "当前规则 → " + weight(w[3]) + "%";
-    const goldNote = gold === "ON" ? "黄金周频ON：使用正常档25%" : "黄金周频OFF：保留防守档15%";
+    const goldNote = gold === "ON" ? "黄金周频ON，使用正常档25%" : "黄金周频OFF，防守档15%";
     return [bond, lowvol, goldNote, chinext];
   }
 
@@ -147,8 +147,7 @@
     }).join("");
     return '<section class="target-section"><div class="section-head"><div><div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div><h2>当前目标权重</h2></div></div>' +
       '<article class="panel alloc">' +
-      '<div class="alloc-head"><div><p class="subcopy">周频状态 × 止跌档位 × 修复试探，直接映射到14种目标状态的唯一一行。</p></div>' +
-      '<div class="alloc-total">当前权益仓位<b><span class="num">' + weight(data.effective_equity_pct) + '</span><small>%</small></b></div></div>' +
+      '<div class="alloc-head"><p class="subcopy">由股票周频、黄金周频、止跌档位和修复试探共同决定。</p></div>' +
       '<div class="alloc-track" aria-label="目标权重分布">' + segments + '</div>' +
       '<div class="asset-grid">' + tiles + '</div></article></section>';
   }
