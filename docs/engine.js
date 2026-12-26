@@ -126,6 +126,7 @@
     if (!sIdx.has(anchorDate) || !gIdx.has(anchorDate)) throw new Error("数据源缺少起始快照日期");
     const fS = base.indicators.stock.P / stock[sIdx.get(anchorDate)].raw;
     const fG = base.indicators.gold.P / gold[gIdx.get(anchorDate)].raw;
+    const previousSnapshotDate = start.as_of;
     const cal = makeCalendar(base.schedule);
     let events = [], latestRec = null, state = start;
     const table = base.table;
@@ -136,7 +137,7 @@
       return r;
     }
     for (const d of freshDates) {
-      const before = { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, brake_state: state.brake_state, tilt: !!state.v6_tilt_active, probe: !!state.repair_probe_active, target: state.target_pct_bond_lowvol_gold_chinext.slice() };
+      const before = { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, brake_state: state.brake_state, tilt: !!state.v6_tilt_active, probe: !!state.repair_probe_active, repair_count: Number(state.repair_count || 0), target: state.target_pct_bond_lowvol_gold_chinext.slice() };
       const si = sIdx.get(d), gi = gIdx.get(d), reasons = [];
       const confirm = cal.isLastWeek(d);
       if (confirm) {
@@ -168,7 +169,7 @@
       const changed = before.weekly_stock !== state.weekly_stock || before.weekly_gold !== state.weekly_gold || before.brake_state !== nb[0] || before.tilt !== active || before.probe !== probe;
       if (changed) state.last_signal_change_date = d;
       if (monthEnd) state.last_month_end_confirmed_date = d;
-      const rec = { signal_date: d, is_weekly_confirmation_day: confirm, is_month_end_trading_day: monthEnd, state_changed: changed, reasons: reasons, target_changed: before.target.join("|") !== target.join("|"), after: { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, brake_state: nb[0], tilt: active, probe: probe, repair_count: count, target: target } };
+      const rec = { signal_date: d, is_weekly_confirmation_day: confirm, is_month_end_trading_day: monthEnd, state_changed: changed, reasons: reasons, target_changed: before.target.join("|") !== target.join("|"), before: before, after: { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, brake_state: nb[0], tilt: active, probe: probe, repair_count: count, target: target } };
       latestRec = rec;
       if (changed || monthEnd) events.push({ type: changed ? "state_change" : "month_end_rebalance", signal_date: d, month_end_rebalance_day: monthEnd, reasons: reasons.slice(), target_text: state.target_text, after: rec.after, before: before });
     }
@@ -180,6 +181,16 @@
     if (latestRec && latestRec.state_changed) { kind = "state_change"; actionText = "下一交易日（" + nxtText + "）收盘按新目标调整至：" + state.target_text + "。"; if (latestRec.is_month_end_trading_day) actionText += "当日同时是月度例行再平衡确认日，按该唯一目标一次调整，不重复叠加。"; }
     else if (latestRec && latestRec.is_month_end_trading_day) { kind = "month_end_rebalance"; actionText = "下一交易日（" + nxtText + "）收盘按当前目标做月度例行再平衡：" + state.target_text + "。"; }
     state.last_decision = { signal_date: latest, action_required: kind !== "none", action_kind: kind, next_trading_day: nxt, action_text: actionText, events_since_last_run: events };
+    const dailyDelta = {
+      previous_date: freshDates.length > 1 ? freshDates[freshDates.length - 2] : previousSnapshotDate,
+      signal_date: latest,
+      state_changed: !!latestRec.state_changed,
+      target_changed: !!latestRec.target_changed,
+      month_end_rebalance_day: !!latestRec.is_month_end_trading_day,
+      reasons: latestRec.reasons.slice(),
+      previous: latestRec.before,
+      current: latestRec.after
+    };
     state.repair_probe_status = probeStatus(state);
     const out = JSON.parse(JSON.stringify(base));
     out.generated_at = new Date(nowMs).toISOString();
@@ -193,6 +204,7 @@
     out.target_pct = state.target_pct_bond_lowvol_gold_chinext; out.target_text = state.target_text; out.effective_equity_pct = Number(out.target_pct[1]) + Number(out.target_pct[3]);
     out.last_signal_change_date = state.last_signal_change_date || null; out.last_month_end_confirmed_date = state.last_month_end_confirmed_date || null; out.last_run_at = nowMs ? new Date(nowMs).toISOString() : null;
     out.indicators = state.indicators; out.decision = state.last_decision; out.next_trading_day_after_asof = nxt; out.next_trading_day_weekday = nxt ? weekdayCn(nxt) : null;
+    out.daily_delta = dailyDelta;
     out.events = events.slice(-8).reverse();
     out.table.forEach(function (row) { row.is_current = row.kind === (state.repair_probe_active ? "修复试探" : "常规") && row.stock === state.weekly_stock && row.gold === state.weekly_gold && row.brake_state === state.brake_state; });
     if (out.holdings) out.holdings.v6_comparison.target_pct = out.target_pct.slice();
