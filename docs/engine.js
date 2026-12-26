@@ -114,6 +114,8 @@
     const stock = buildSeries(stockRows, "159915"), gold = buildSeries(goldRows, "518880");
     if (!start.repair_count && start.repair_count !== 0) start.repair_count = 0;
     start.repair_count = Number(start.repair_count || 0); start.repair_probe_active = !!start.repair_probe_active; start.repair_last_C = !!start.repair_last_C;
+    start.gold_actual_weight = Number(start.gold_actual_weight);
+    if (![5, 15, 25].includes(start.gold_actual_weight)) throw new Error("缺少有效的黄金实际目标权重（只允许5、15、25）");
     const sIdx = new Map(stock.map(function (x, i) { return [x.d, i]; })), gIdx = new Map(gold.map(function (x, i) { return [x.d, i]; }));
     const latest = stock[stock.length - 1].d, today = isoOf(nowMs);
     if (gold[gold.length - 1].d !== latest) throw new Error("两个资产最新数据日期不一致");
@@ -130,14 +132,14 @@
     const cal = makeCalendar(base.schedule);
     let events = [], latestRec = null, state = start;
     const table = base.table;
-    function rowFor(stockState, goldState, b, probe) {
+    function rowFor(stockState, b, probe, goldWeight) {
       const kind = probe ? "修复试探" : "常规";
-      const r = table.find(function (x) { return x.kind === kind && x.stock === stockState && x.gold === goldState && x.brake_state === b; });
-      if (!r) throw new Error("缺少目标状态 " + kind + "/" + stockState + "/" + goldState + "/" + b);
+      const r = table.find(function (x) { return x.kind === kind && x.stock === stockState && x.brake_state === b && Number(x.gold_weight) === Number(goldWeight); });
+      if (!r) throw new Error("缺少目标状态 " + kind + "/" + stockState + "/" + b + "档/黄金" + goldWeight + "%");
       return r;
     }
     for (const d of freshDates) {
-      const before = { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, brake_state: state.brake_state, tilt: !!state.v6_tilt_active, probe: !!state.repair_probe_active, repair_count: Number(state.repair_count || 0), target: state.target_pct_bond_lowvol_gold_chinext.slice() };
+      const before = { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, gold_actual_weight: Number(state.gold_actual_weight), brake_state: state.brake_state, tilt: !!state.v6_tilt_active, probe: !!state.repair_probe_active, repair_count: Number(state.repair_count || 0), target: state.target_pct_bond_lowvol_gold_chinext.slice() };
       const si = sIdx.get(d), gi = gIdx.get(d), reasons = [];
       const confirm = cal.isLastWeek(d);
       if (confirm) {
@@ -147,6 +149,14 @@
         state.weekly_stock = ns[0]; state.weekly_gold = ng[0];
         state.weekly_stock_effective = ns[0] === "ON" ? 1 : 0; state.weekly_gold_effective = ng[0] === "ON" ? 1 : 0;
         state.weekly_stock_last_confirmed_date = d; state.weekly_gold_last_confirmed_date = d;
+        const desiredGold = state.weekly_gold === "ON" ? 25 : 5, oldGoldActual = Number(state.gold_actual_weight);
+        let newGoldActual = oldGoldActual;
+        if (newGoldActual < desiredGold) newGoldActual = Math.min(desiredGold, newGoldActual + 10);
+        else if (newGoldActual > desiredGold) newGoldActual = Math.max(desiredGold, newGoldActual - 10);
+        if (newGoldActual !== oldGoldActual) {
+          state.gold_actual_weight = newGoldActual;
+          reasons.push("黄金平滑：实际目标仓位" + oldGoldActual + "%→" + newGoldActual + "%（信号" + state.weekly_gold + "，最终目标" + desiredGold + "%，每次周度复核最多调整10个百分点）");
+        }
       }
       const bm = brakeMetrics(stock, si, fS);
       const nb = brake(Number(state.brake_state), bm); reasons.push.apply(reasons, nb[1]); state.brake_state = nb[0]; state.brake_name = BRAKE_NAMES[nb[0]]; state.lambda = LAMBDAS[nb[0]];
@@ -163,13 +173,13 @@
         else if (nb[0] !== 0) reasons.push("修复试探失效：止跌转为" + BRAKE_NAMES[nb[0]] + "，回到对应防守权重");
         else if (!cToday) reasons.push("修复试探退出：收盘不再满足修复条件C（P/MA20=" + bm.P_over_MA20.toFixed(4) + "、DD20=" + bm.DD20_pct.toFixed(4) + "%）");
       }
-      const row = rowFor(state.weekly_stock, state.weekly_gold, nb[0], probe);
+      const row = rowFor(state.weekly_stock, nb[0], probe, state.gold_actual_weight);
       const target = row.weights.slice(); state.target_pct_bond_lowvol_gold_chinext = target; state.target_text = targetText(target);
       const monthEnd = cal.isLastMonth(d);
-      const changed = before.weekly_stock !== state.weekly_stock || before.weekly_gold !== state.weekly_gold || before.brake_state !== nb[0] || before.tilt !== active || before.probe !== probe;
+      const changed = before.weekly_stock !== state.weekly_stock || before.weekly_gold !== state.weekly_gold || before.gold_actual_weight !== Number(state.gold_actual_weight) || before.brake_state !== nb[0] || before.tilt !== active || before.probe !== probe;
       if (changed) state.last_signal_change_date = d;
       if (monthEnd) state.last_month_end_confirmed_date = d;
-      const rec = { signal_date: d, is_weekly_confirmation_day: confirm, is_month_end_trading_day: monthEnd, state_changed: changed, reasons: reasons, target_changed: before.target.join("|") !== target.join("|"), before: before, after: { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, brake_state: nb[0], tilt: active, probe: probe, repair_count: count, target: target } };
+      const rec = { signal_date: d, is_weekly_confirmation_day: confirm, is_month_end_trading_day: monthEnd, state_changed: changed, reasons: reasons, target_changed: before.target.join("|") !== target.join("|"), before: before, after: { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, gold_actual_weight: Number(state.gold_actual_weight), brake_state: nb[0], tilt: active, probe: probe, repair_count: count, target: target } };
       latestRec = rec;
       if (changed || monthEnd) events.push({ type: changed ? "state_change" : "month_end_rebalance", signal_date: d, month_end_rebalance_day: monthEnd, reasons: reasons.slice(), target_text: state.target_text, after: rec.after, before: before });
     }
@@ -200,13 +210,14 @@
     out.weekly_stock_last_confirmed_date = state.weekly_stock_last_confirmed_date; out.weekly_gold_last_confirmed_date = state.weekly_gold_last_confirmed_date;
     out.brake_state = state.brake_state; out.brake_name = state.brake_name; out.lambda = state.lambda;
     out.v6_tilt_active = !!state.v6_tilt_active; out.v6_tilt_status = state.v6_tilt_active ? "启用" : "暂停";
+    out.gold_actual_weight = Number(state.gold_actual_weight); out.gold_desired_weight = state.weekly_gold === "ON" ? 25 : 5; out.gold_smoothing_step_pct = 10;
     out.repair_count = state.repair_count; out.repair_probe_active = !!state.repair_probe_active; out.repair_last_C = !!state.repair_last_C; out.repair_last_checked_date = state.repair_last_checked_date; out.repair_probe_status = probeStatus(state);
     out.target_pct = state.target_pct_bond_lowvol_gold_chinext; out.target_text = state.target_text; out.effective_equity_pct = Number(out.target_pct[1]) + Number(out.target_pct[3]);
     out.last_signal_change_date = state.last_signal_change_date || null; out.last_month_end_confirmed_date = state.last_month_end_confirmed_date || null; out.last_run_at = nowMs ? new Date(nowMs).toISOString() : null;
     out.indicators = state.indicators; out.decision = state.last_decision; out.next_trading_day_after_asof = nxt; out.next_trading_day_weekday = nxt ? weekdayCn(nxt) : null;
     out.daily_delta = dailyDelta;
     out.events = events.slice(-8).reverse();
-    out.table.forEach(function (row) { row.is_current = row.kind === (state.repair_probe_active ? "修复试探" : "常规") && row.stock === state.weekly_stock && row.gold === state.weekly_gold && row.brake_state === state.brake_state; });
+    out.table.forEach(function (row) { row.is_current = row.kind === (state.repair_probe_active ? "修复试探" : "常规") && row.stock === state.weekly_stock && Number(row.gold_weight) === Number(state.gold_actual_weight) && row.brake_state === state.brake_state; });
     if (out.holdings) out.holdings.v6_comparison.target_pct = out.target_pct.slice();
     out.source.name = base.source.name + " · 页面打开时重算";
     out.source.live_feed = "交易日20:30后或下次打开页面时，按东方财富正式复权净值在浏览器内从已确认快照逐日重算；不依赖个人电脑开机。";
