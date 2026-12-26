@@ -193,13 +193,14 @@
     let badge = "无需调整", badgeCls = "neutral", actionCls = "neutral", actionTitle = "没有新信号，无需新增调整", actionText = "下一交易日不因今天收盘产生新的调仓要求，维持原定安排即可。";
     if (decision.action_kind === "state_change") {
       badge = "需要调整"; badgeCls = "action"; actionCls = "action"; actionTitle = "下一交易日收盘：按新目标调整"; actionText = next + " 收盘时，按照上方的新目标权重调整；具体比例变化见左侧。此处只是规则提醒，不会自动下单。";
+      if (dd.month_end_rebalance_day) { badge = "调整＋月末"; actionTitle = "下一交易日收盘：调整目标并完成月度再平衡"; actionText = next + " 收盘时，按照上方的新目标权重调整。当天同时是月末例行再平衡，按同一目标一次完成，不重复调整；不会自动下单。"; }
     } else if (decision.action_kind === "month_end_rebalance") {
       badge = "月度再平衡"; badgeCls = "action"; actionCls = "action"; actionTitle = "下一交易日收盘：月度例行再平衡"; actionText = next + " 收盘时，按当前四项目标比例做月度例行再平衡。此处只是规则提醒，不会自动下单。";
     }
     return '<article class="panel close-actions">' + head(badge, badgeCls) +
       '<div class="close-body"><section class="change-block change-rules"><div class="change-label">规则状态 · 较前一日</div>' + rulesHtml + '</section>' +
       '<section class="change-block change-weights"><div class="change-label">目标权重 · 较前一日</div>' + weightHtml + '</section>' +
-      '<section class="change-block change-action ' + actionCls + '"><div class="change-label">下一交易日收盘操作</div><strong>' + actionTitle + '</strong><p>' + actionText + '</p></section></div></article>';
+      '<section class="change-block change-action ' + actionCls + '"><div class="change-label">下一交易日收盘操作</div><strong>' + esc(actionTitle) + '</strong><p>' + esc(actionText) + '</p></section></div></article>';
   }
 
   function verdictCopy(data) {
