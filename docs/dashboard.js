@@ -42,6 +42,14 @@
     const count = Number(data.repair_count || 0);
     return count > 0 ? { label: "等待确认 " + count + "/3", cls: "wait" } : { label: "未触发", cls: "off" };
   }
+  function tiltState(data) {
+    if (data.v6_tilt_active) return { label: "启用", cls: "active" };
+    const stockOn = data.weekly_stock === "ON", brakeNormal = Number(data.brake_state) === 0;
+    if (!stockOn && !brakeNormal) return { label: "暂停", cls: "paused", reason: "股票周频OFF，且止跌不在正常0档" };
+    if (!stockOn) return { label: "暂停", cls: "paused", reason: "等待股票周频转ON" };
+    if (!brakeNormal) return { label: "暂停", cls: "paused", reason: "等待止跌回到正常0档" };
+    return { label: "暂停", cls: "paused", reason: "条件尚未同时满足" };
+  }
   function minus(value, digits) { return fmt(value, digits == null ? 4 : digits).replace("-", "−"); }
   function pct(value, digits) { return minus(value, digits == null ? 3 : digits) + "%"; }
   function weight(value) { return Number(value).toFixed(1).replace(/\.0$/, ""); }
@@ -81,7 +89,7 @@
     return '<header class="topbar">' +
       '<div class="brand"><div>' +
       '<div class="kicker"><span>每日收盘确认</span><span class="slash">/</span><span>规则化市场状态跟踪</span></div>' +
-      '<h1>A股市场状态监测台<small>四层开关 · 一个唯一目标</small></h1></div></div>' +
+      '<h1>A股市场状态监测台<small>五层开关 · 一个唯一目标</small></h1></div></div>' +
       '<div class="top-right"><div class="sync" id="syncBox" title="每60秒重新载入监测状态导出文件">' +
       '<span class="pulse"></span><div><strong id="syncTitle">自动同步中</strong><small id="syncMeta">每60秒 · 读取于 ' + esc(stampLabel(data.generated_at)) + '</small></div></div>' +
       '<div class="clock">北京时间 <b id="liveClock">--:--:--</b></div></div></header>';
@@ -253,6 +261,29 @@
       '<div class="switch-foot"><span class="foot-signal"></span><div><strong>' + verdict + '</strong><small>' + note + '<br>黄金不参与止跌缩放；权益腿=红利低波＋创业板，从不清零。</small></div></div></article>';
   }
 
+  function renderTilt(data) {
+    const ts = tiltState(data);
+    const stockOn = data.weekly_stock === "ON", brakeNormal = Number(data.brake_state) === 0;
+    const reason = data.v6_tilt_active ? "股票周频ON且止跌正常0档，两项条件同时满足" : ts.reason;
+    function tiltWeights(gold) {
+      const row = (data.table || []).find(function (r) { return r.kind === "常规" && r.stock === "ON" && r.gold === gold && r.brake_state === 0; });
+      return row ? row.weights : (gold === "OFF" ? [25, 15, 15, 45] : [15, 15, 25, 45]);
+    }
+    function targetLine(gold) {
+      const w = tiltWeights(gold);
+      return '<div class="tilt-weight ' + (data.weekly_gold === gold ? "match" : "") + '"><span>黄金周频 <b>' + gold + '</b></span><div><em>债 ' + weight(w[0]) + '%</em><em>红利低波 ' + weight(w[1]) + '%</em><em>黄金 ' + weight(w[2]) + '%</em><em>创业板 ' + weight(w[3]) + '%</em></div></div>';
+    }
+    return '<section class="tilt-panel panel">' +
+      '<div class="tilt-head"><div class="tilt-title"><div class="tilt-icon">' + ICONS.offense + '</div><div><div class="eyebrow">创业板倾斜 / TILT</div><h2>创业板倾斜</h2><p>只在正式股票周频ON且止跌正常0档时，把红利低波的15个百分点转给创业板；修复试探期间不会提前启用。</p></div></div>' +
+      '<span class="tilt-status ' + ts.cls + '"><i></i>' + esc(ts.label) + '</span></div>' +
+      '<div class="tilt-body"><div class="tilt-condition"><div class="cond-group-label">生效条件 · 两项同时满足</div><div class="tilt-gates">' +
+      '<div class="tilt-gate ' + (stockOn ? "on" : "no") + '"><i>' + (stockOn ? "✓" : "×") + '</i><div><span>股票周频</span><b>' + esc(data.weekly_stock) + '</b><small>' + (stockOn ? '已满足' : '需要 ON') + '</small></div></div>' +
+      '<div class="tilt-gate ' + (brakeNormal ? "on" : "no") + '"><i>' + (brakeNormal ? "✓" : "×") + '</i><div><span>日频止跌</span><b>' + esc(data.brake_name) + '</b><small>' + (brakeNormal ? '已满足' : '需要正常0档') + '</small></div></div>' +
+      '</div><p class="tilt-reason"><b>当前判断：</b>' + esc(reason) + '。黄金周频状态不影响是否启用；止跌一档/二档或股票OFF时暂停。</p></div>' +
+      '<div class="tilt-flow"><div class="cond-group-label">启用后的权重转移</div><div class="tilt-transfer"><div class="tilt-leg minus"><span>红利低波</span><strong>−15</strong><small>个百分点</small></div><div class="tilt-arrow">→</div><div class="tilt-leg plus"><span>创业板</span><strong>+15</strong><small>个百分点</small></div></div><p>这是正式ON之后的加强规则，不是独立追涨信号；债券、黄金和总权益不变，不加杠杆。</p></div>' +
+      '<div class="tilt-targets"><div class="cond-group-label">启用后的目标权重 · 正式ON且正常0档</div>' + targetLine("OFF") + targetLine("ON") + '<p>黄金仓位始终只由自身周频状态决定：ON为25%，OFF为15%。优先顺序：正式股票周频ON ＞ 修复试探 ＞ OFF防守。</p></div></div></section>';
+  }
+
   function renderProbe(data) {
     const ps = probeState(data), bm = data.indicators.brake, count = Number(data.repair_count || 0);
     const priceOK = Number(bm.P_over_MA20) > 1.05, ddOK = Number(bm.DD20_pct) > -8, cToday = priceOK && ddOK;
@@ -358,7 +389,7 @@
       '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">' + activeLabel + '</span></div>' +
       '<div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
       '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
-      '<div class="basis-row"><span class="basis-no">03</span><div><strong>四层判断，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足修复条件时启用。</span></div></div></div></article></section>';
+      '<div class="basis-row"><span class="basis-no">03</span><div><strong>五类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足修复条件时启用。</span></div></div></div></article></section>';
   }
 
   function tableRow(row, data) {
@@ -406,7 +437,7 @@
       '<main><section class="hero">' + renderAllocation(data) + '</section>' +
       '<div class="section-head"><div><div class="eyebrow"><span class="idx">02</span>核心开关 / SWITCHBOARD</div><h2>规则正在看什么</h2></div>' +
       '<div class="section-tools"><span class="mini-note">周频只在最后交易日确认 · 止跌与修复条件每个交易日收盘更新</span><button class="ghost-btn" id="openRules">' + ICONS.table + '查看14状态目标表</button></div></div>' +
-      '<section class="switches">' + weeklyCard(data, "stock") + weeklyCard(data, "gold") + brakeCard(data) + renderProbe(data) + '</section>' +
+      '<section class="switches">' + weeklyCard(data, "stock") + weeklyCard(data, "gold") + brakeCard(data) + renderTilt(data) + renderProbe(data) + '</section>' +
       renderHoldings(data) +
       renderLower(data) + '</main>' + renderFooter(data) + renderDialog(data) + '</div>';
     attachEvents();
