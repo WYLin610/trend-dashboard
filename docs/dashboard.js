@@ -85,6 +85,35 @@
     return next ? next.iso + " " + next.weekday + " " + next.time : "待更新交易日历";
   }
 
+  function allocationNotes(data) {
+    const w = data.target_pct.map(Number), stock = data.weekly_stock, gold = data.weekly_gold;
+    const b = Number(data.brake_state), lambda = Number(data.lambda), tilt = !!data.v6_tilt_active, probe = !!data.repair_probe_active, bname = data.brake_name;
+    let bond, lowvol, chinext;
+    if (b > 0) {
+      bond = "承接防守资金：止跌" + bname + "腾出的仓位转入";
+      lowvol = "权益缩放：止跌" + bname + "×" + fmt(lambda, 2) + " → " + weight(w[1]) + "%";
+    } else if (probe) {
+      bond = "剩余归仓：比纯防守少10个百分点";
+      lowvol = "半档试探：防守与正常ON基础各取一半 → " + weight(w[1]) + "%";
+    } else if (tilt) {
+      bond = "剩余归仓：股票与黄金按正常档后的余额";
+      lowvol = "让出15个百分点给创业板";
+    } else if (stock === "OFF") {
+      bond = "剩余归仓：股票OFF后的防守余额";
+      lowvol = "防守主仓：股票OFF时的权益底仓";
+    } else {
+      bond = "剩余归仓：其余三类之外的防守余额";
+      lowvol = "正常档权益底仓";
+    }
+    if (tilt) chinext = "正式ON且止跌正常：倾斜加15个百分点";
+    else if (probe) chinext = "连续3日修复确认：启用试探仓15%";
+    else if (stock === "ON" && b > 0) chinext = "ON底仓：止跌" + bname + "×" + fmt(lambda, 2) + " → " + weight(w[3]) + "%";
+    else if (stock === "OFF") chinext = "股票周频OFF，修复试探" + probeState(data).label + " → 暂不配置";
+    else chinext = "当前规则 → " + weight(w[3]) + "%";
+    const goldNote = gold === "ON" ? "黄金周频ON：使用正常档25%" : "黄金周频OFF：保留防守档15%";
+    return [bond, lowvol, goldNote, chinext];
+  }
+
   function renderHeader(data) {
     return '<header class="topbar">' +
       '<div class="brand"><div>' +
@@ -104,19 +133,17 @@
 
   function renderAllocation(data) {
     const weights = data.target_pct.map(Number);
+    const notes = allocationNotes(data);
     const segments = weights.map(function (v, i) {
       if (v <= 0) return "";
       return '<div class="alloc-seg ' + ASSETS[i].cls + '" style="width:' + v + '%">' + (v >= 10 ? weight(v) + "%" : "") + '</div>';
     }).join("");
     const tiles = weights.map(function (v, i) {
       const a = ASSETS[i];
-      let note = a.note;
-      if (i === 2) note = "黄金ETF · 周频" + data.weekly_gold;
-      if (i === 3) note = "创业板ETF · " + (data.v6_tilt_active ? "倾斜启用" : (data.repair_probe_active ? "修复试探" : "暂未启用"));
       return '<div class="asset-card ' + a.cls + (v === 0 ? " zero" : "") + '" style="--accent:' + COLORS[i] + '">' +
         '<div class="asset-top"><i></i><b>' + a.name + '</b><code>' + a.code + '</code></div>' +
         '<div class="asset-weight"><strong class="num">' + weight(v) + '</strong><span>%</span></div>' +
-        '<div class="asset-note">' + esc(note) + '</div></div>';
+        '<div class="asset-note">' + esc(notes[i]) + '</div></div>';
     }).join("");
     return '<section class="target-section"><div class="section-head"><div><div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div><h2>当前目标权重</h2></div></div>' +
       '<article class="panel alloc">' +
