@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex,nofollow,noarchive,nosnippet">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: https://fund.eastmoney.com; worker-src blob:; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; font-src 'self'; base-uri 'none'; form-action 'self'; object-src 'none'">
+<meta name="description" content="创业板趋势开关收盘状态看板。内容以密文公开保存，仅凭访问密码在浏览器本地解密。">
+<title>创业板趋势开关 · 收盘状态台</title>
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="cloud.css">
+</head>
+<body>
+<div id="loginView" class="login-screen">
+  <main class="login-card">
+    <div class="login-kicker">创业板趋势开关 · 每日收盘确认</div>
+    <h1>收盘状态台</h1>
+    <p class="login-lead">这是你的私有看板。请输入访问密码；密文下载到浏览器后在本机解密，密码不会发送给服务器。</p>
+    <form id="loginForm" autocomplete="off">
+      <label for="password">访问密码</label>
+      <div class="login-input-wrap">
+        <svg class="login-input-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="2.3"/><path d="M8.2 10.5V7.8a3.8 3.8 0 0 1 7.6 0v2.7M12 14.2v2.6"/></svg>
+        <input id="password" name="password" type="password" required autofocus autocomplete="current-password" placeholder="输入访问密码" maxlength="128" spellcheck="false" autocapitalize="off">
+      </div>
+      <div id="loginError" class="login-error" role="alert" hidden></div>
+      <button id="loginButton" type="submit">进入看板</button>
+    </form>
+    <div class="login-divider"></div>
+    <div class="login-security">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3 4.8 5.8v5.4c0 4.5 2.9 8.1 7.2 9.8 4.3-1.7 7.2-5.3 7.2-9.8V5.8L12 3Z"/><path d="m8.7 12 2.2 2.2 4.4-4.6"/></svg>
+      <span>页面通过 HTTPS 从稳定托管加载；数据用 AES-256-GCM 加密，密钥只由密码在浏览器内派生。每次打开或刷新页面需要重新输入密码。</span>
+    </div>
+    <div class="login-foot"><span><i class="login-dot"></i>仅限本人访问</span><span>只读监测 · 不连接券商 · 不自动下单</span></div>
+  </main>
+</div>
+<div id="app" class="cloud-hidden"></div>
+<noscript><div class="login-screen"><main class="login-card"><h1>需要启用 JavaScript</h1><p class="login-lead">此看板在浏览器本地解密并渲染，请启用 JavaScript 后重试。</p></main></div></noscript>
+<script src="cloud-mode.js"></script>
+<script src="dashboard.js"></script>
+<script src="engine.js"></script>
+<script src="cloud.js"></script>
+</body>
+</html>
