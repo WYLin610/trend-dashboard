@@ -358,6 +358,7 @@ h3 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 670; letter-spac
 
 /* ── Continuous 3-day repair probe ───── */
 .probe-panel { padding: 25px 28px 20px; margin-bottom: 30px; background: linear-gradient(150deg, rgba(17, 44, 55, .92), rgba(9, 26, 36, .94)); overflow: hidden; }
+.switches > .probe-panel { grid-column: 1 / -1; margin-bottom: 0; }
 .probe-panel::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: linear-gradient(90deg, #5fcfc0, rgba(95, 207, 192, .12) 46%, transparent); }
 .probe-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }
 .probe-title { display: flex; align-items: flex-start; gap: 13px; min-width: 0; }
