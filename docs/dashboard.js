@@ -118,12 +118,12 @@
         '<div class="asset-weight"><strong class="num">' + weight(v) + '</strong><span>%</span></div>' +
         '<div class="asset-note">' + esc(note) + '</div></div>';
     }).join("");
-    return '<article class="panel alloc">' +
-      '<div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div>' +
-      '<div class="alloc-head"><div><h2>当前目标权重</h2><p class="subcopy">周频状态 × 止跌档位 × 修复试探，直接映射到14种目标状态的唯一一行。</p></div>' +
+    return '<section class="target-section"><div class="section-head"><div><div class="eyebrow"><span class="idx">01</span>唯一目标 / TARGET</div><h2>当前目标权重</h2></div></div>' +
+      '<article class="panel alloc">' +
+      '<div class="alloc-head"><div><p class="subcopy">周频状态 × 止跌档位 × 修复试探，直接映射到14种目标状态的唯一一行。</p></div>' +
       '<div class="alloc-total">当前权益仓位<b><span class="num">' + weight(data.effective_equity_pct) + '</span><small>%</small></b></div></div>' +
       '<div class="alloc-track" aria-label="目标权重分布">' + segments + '</div>' +
-      '<div class="asset-grid">' + tiles + '</div></article>';
+      '<div class="asset-grid">' + tiles + '</div></article></section>';
   }
 
   function verdictCopy(data) {
@@ -355,14 +355,15 @@
       return '<div class="cmp-asset"><div class="cmp-name"><span>' + name + '</span><small>目标 / 实际持有</small></div>' + bar("目标", target[i], "target") + bar("实际", actual[i], "actual") + '</div>';
     }).join("");
 
-    return '<section class="holdings panel">' +
-      '<div class="holdings-head"><div><div class="eyebrow"><span class="idx">03</span>实际持仓 / PORTFOLIO</div><h2>现在持仓 <span class="holdings-date">最近确认快照 · ' + esc(h.as_of) + ' ' + esc(h.observed_window) + '截图</span></h2><p class="subcopy">把实际账户与策略监视状态放在一起看；两者日期与口径分开标明。</p></div>' +
+    return '<section class="holdings-block"><div class="section-head"><div><div class="eyebrow"><span class="idx">03</span>实际持仓 / PORTFOLIO</div><h2>现在持仓</h2></div><span class="holdings-date">最近确认快照 · ' + esc(h.as_of) + ' ' + esc(h.observed_window) + '截图</span></div>' +
+      '<article class="holdings panel">' +
+      '<div class="holdings-head"><div><p class="subcopy">把实际账户与策略监视状态放在一起看；两者日期与口径分开标明。</p></div>' +
       '<div class="holdings-total"><span>可见可投资资产</span><strong class="num">' + money(total) + '</strong><small>用户截图口径 · 非实时对账</small></div></div>' +
       '<div class="holdings-strip"><div class="hold-track">' + segments + '</div><div class="hold-legend">' + legend + '</div></div>' +
       '<div class="holdings-body"><div class="accounts-grid">' + accounts + '</div>' +
       '<aside class="compare-card"><div class="compare-head"><div><span class="compare-kicker">策略目标 / GAP</span><h3>目标 vs 实际持仓</h3></div><span class="compare-unit">占总资产</span></div><div class="compare-grid">' + comparisons + '</div>' +
       '<div class="outside-box"><div class="outside-top"><strong>' + plainPct(h.v6_comparison.other_equity_pct) + '</strong><span>其他权益不在策略四类目标内</span></div><p>科创50/科创50增强、双创50、港股通科技、标普500 A/C、主动混合合计 <b>' + money(h.v6_comparison.other_equity_value) + '</b>。</p><p class="cash-note">现金/在途 <b>' + money(h.cash.total) + '</b>（' + plainPct(h.cash.weight_pct) + '）单独列示，不当作债券基金。</p></div></aside></div>' +
-      '<div class="holdings-note"><span class="note-mark">i</span><p><b>口径提醒：</b>持仓为 ' + esc(h.as_of) + ' 截图确认的最近快照，金额未按之后行情重估，也未核对之后是否成交；12月24日晚讨论的调仓方案在交接中标记为待执行，<b>未计入实际持仓</b>。此处仅并列展示，不代表你已决定采用这套策略或应立即交易，系统不自动下单。</p></div></section>';
+      '<div class="holdings-note"><span class="note-mark">i</span><p><b>口径提醒：</b>持仓为 ' + esc(h.as_of) + ' 截图确认的最近快照，金额未按之后行情重估，也未核对之后是否成交；12月24日晚讨论的调仓方案在交接中标记为待执行，<b>未计入实际持仓</b>。此处仅并列展示，不代表你已决定采用这套策略或应立即交易，系统不自动下单。</p></div></article></section>';
   }
 
   function renderTimeline(data) {
@@ -384,14 +385,13 @@
   }
 
   function renderLower(data) {
-    const schedule = data.schedule || {};
-    const activeLabel = schedule.status === "active" ? "自动任务已启用" : "自动任务状态：" + esc(schedule.status || "未知");
     return '<section class="lower-grid">' +
-      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">04</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">仅记录确认变化</span></div><ol class="timeline">' + renderTimeline(data) + '</ol></article>' +
-      '<article class="panel lower-panel"><div class="panel-head-row"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">' + activeLabel + '</span></div>' +
-      '<div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
+      '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">04</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">仅记录确认变化</span></div>' +
+      '<article class="panel lower-panel"><ol class="timeline">' + renderTimeline(data) + '</ol></article></div>' +
+      '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">页面打开时自动重算</span></div>' +
+      '<article class="panel lower-panel"><div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
       '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
-      '<div class="basis-row"><span class="basis-no">03</span><div><strong>五类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足修复条件时启用。</span></div></div></div></article></section>';
+      '<div class="basis-row"><span class="basis-no">03</span><div><strong>五类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足修复条件时启用。</span></div></div></div></article></div></section>';
   }
 
   function tableRow(row, data) {
