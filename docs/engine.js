@@ -196,7 +196,7 @@
       const guardActive = lvRisk && state.weekly_stock === "OFF" && !probe && nb[0] === 0;
       state.lowvol_guard_active = guardActive;
       if (guardActive && !before.guard_active) reasons.push("低波自保开关启用：低波自身风险打开，且股票OFF、未处于修复试探、止跌正常0档；低波目标减半，差额转入债券");
-      else if (!guardActive && before.guard_active) reasons.push("低波自保开关停止：" + (!lvRisk ? "低波自身恢复normal，回补低波目标" : "资格不再满足（股票转ON、进入修复试探或止跌非0档），按v8基础目标") + "；相应调整债券");
+      else if (!guardActive && before.guard_active) reasons.push("低波自保开关停止：" + (!lvRisk ? "低波自身恢复为正常状态，回补低波目标" : "资格不再满足（股票转强、进入修复试探或止跌非0档），按基础目标配置") + "；相应调整债券");
       const row = rowFor(state.weekly_stock, nb[0], probe, state.gold_actual_weight, guardActive);
       const target = row.weights.slice(); state.target_pct_bond_lowvol_gold_chinext = target; state.target_text = targetText(target);
       const monthEnd = cal.isLastMonth(d);
