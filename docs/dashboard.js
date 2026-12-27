@@ -83,13 +83,14 @@
     nowMs = nowMs == null ? Date.now() : nowMs;
     const closed = new Set(data.schedule.closed_weekdays || []);
     const base = partsInShanghai(nowMs);
+    const clock = String(data.schedule.time || "17:00").split(":").map(Number), clockHour = Number.isFinite(clock[0]) ? clock[0] : 17, clockMinute = Number.isFinite(clock[1]) ? clock[1] : 0;
     for (let i = 0; i < 372; i++) {
       const cursor = new Date(Date.UTC(base.year, base.month - 1, base.day + i));
       const y = cursor.getUTCFullYear(), m = cursor.getUTCMonth(), d = cursor.getUTCDate(), wd = cursor.getUTCDay();
       const iso = y + "-" + pad(m + 1) + "-" + pad(d);
       if (iso > data.schedule.coverage_end) return null;
       if (wd === 0 || wd === 6 || closed.has(iso)) continue;
-      const candidate = Date.UTC(y, m, d, 12, 30, 0);
+      const candidate = Date.UTC(y, m, d, clockHour - 8, clockMinute, 0);
       if (candidate > nowMs) return { epoch: candidate, iso: iso, weekday: WEEKDAYS[wd], time: data.schedule.time };
     }
     return null;
@@ -368,7 +369,7 @@
       if (d.action_kind === "month_end_rebalance") label = "月度例行再平衡提醒";
       return '<span class="decision-label">' + label + '</span><p class="decision-text">' + esc(d.action_text) + '</p>';
     }
-    return '<span class="decision-label">起始基准 · 尚无盘后新增信号</span><p class="decision-text">这是 <b>' + esc(data.as_of) + '</b> 收盘已确认的目标；下一次盘后重算：<b>' + esc(data.next_trading_day_after_asof || "待定") + ' ' + esc(data.next_trading_day_weekday || "") + ' 20:30</b>。由你决定是否及如何执行。</p>';
+    return '<span class="decision-label">起始基准 · 尚无盘后新增信号</span><p class="decision-text">这是 <b>' + esc(data.as_of) + '</b> 收盘已确认的目标；下一次盘后重算：<b>' + esc(data.next_trading_day_after_asof || "待定") + ' ' + esc(data.next_trading_day_weekday || "") + ' ' + esc(data.schedule.time || "17:00") + '</b>。由你决定是否及如何执行。</p>';
   }
 
   function renderVerdict(data) {
@@ -727,6 +728,7 @@
     if (clock) { const p = partsInShanghai(Date.now()); clock.textContent = pad(p.hour) + ":" + pad(p.minute) + ":" + pad(p.second); }
     const counter = document.getElementById("countdown");
     if (counter && window.V6_DASHBOARD_DATA) {
+      if (window.V6_DASHBOARD_DATA.waiting_for_today) { counter.textContent = "已到确认时间，等待今日正式净值"; return; }
       const next = nextTradingRun(window.V6_DASHBOARD_DATA);
       if (!next) { counter.textContent = "交易日历待维护"; }
       else {
