@@ -249,7 +249,7 @@
     else if (stock === "ON" && b > 0) chinext = "ON底仓，止跌" + bname + " × " + fmt(lambda, 2);
     else if (stock === "OFF") chinext = "股票OFF，修复试探" + probeState(data).label + " → 暂不配";
     else chinext = "当前规则 → " + weight(w[3]) + "%";
-    const goldNote = goldActual === goldDesired ? "黄金周频" + gold + "，已到目标" + weight(goldDesired) + "%" : "黄金信号" + gold + "：" + weight(goldActual) + "%向" + weight(goldDesired) + "%过渡";
+    const goldNote = goldActual === goldDesired ? "黄金在" + weight(goldActual) + "%档，已到目标档位" : "黄金" + weight(goldActual) + "%档 → 目标" + weight(goldDesired) + "%档";
     return [bond, lowvol, goldNote, chinext];
   }
 
@@ -415,28 +415,47 @@
     const bandLeft = (0.95 - low) / (high - low) * 100;
     const bandWidth = (1.05 - 0.95) / (high - low) * 100;
     const accentLeft = (1.05 - low) / (high - low) * 100;
-    let conditions, verdict, note;
-    if (status === "OFF") {
-      const a = ratio > 1.05, b = r252 > -20;
-      conditions = '<div class="cond-group-label">从 OFF 转 ON · 两项同时满足</div>' +
-        conditionRow('P / MA200 <span class="op">&gt; 1.05</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a) +
-        conditionRow('R252 <span class="op">&gt; −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b);
-      verdict = (a && b) ? '两项条件已满足' : '两项均未满足 → 维持 OFF';
-      note = '两项同时满足才转ON；中间区域维持OFF。ON→OFF条件仅在已ON时适用。';
+    let conditions, verdict, note, edgeHint;
+    if (stock) {
+      if (status === "OFF") {
+        const a = ratio > 1.05, b = r252 > -20;
+        conditions = '<div class="cond-group-label">从 OFF 转 ON · 两项同时满足</div>' +
+          conditionRow('P / MA200 <span class="op">&gt; 1.05</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a) +
+          conditionRow('R252 <span class="op">&gt; −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b);
+        verdict = (a && b) ? '两项条件已满足' : '两项均未满足 → 维持 OFF';
+        note = '两项同时满足才转ON；中间区域维持OFF。ON→OFF条件仅在已ON时适用。';
+      } else {
+        const a = ratio < 0.95, b = r252 <= -20;
+        conditions = '<div class="cond-group-label">从 ON 转 OFF · 任一触发</div>' +
+          conditionRow('P / MA200 <span class="op">&lt; 0.95</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a, a ? "已触发" : "未触发") +
+          conditionRow('R252 <span class="op">≤ −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b, b ? "已触发" : "未触发");
+        verdict = (a || b) ? '退出条件已触发' : '两项退出条件均未触发 → 维持 ON';
+        note = 'ON时任一条件触发即转OFF；中间区域维持ON。OFF→ON条件仅在已OFF时适用。';
+      }
+      edgeHint = status === "OFF" ? "距转ON上沿 " + fmt(Math.max(0, 1.05 - ratio), 4) : "距ON退出下沿 " + fmt(Math.max(0, ratio - 0.95), 4);
     } else {
-      const a = ratio < 0.95, b = r252 <= -20;
-      conditions = '<div class="cond-group-label">从 ON 转 OFF · 任一触发</div>' +
-        conditionRow('P / MA200 <span class="op">&lt; 0.95</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a, a ? "已触发" : "未触发") +
-        conditionRow('R252 <span class="op">≤ −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b, b ? "已触发" : "未触发");
-      verdict = (a || b) ? '退出条件已触发' : '两项退出条件均未触发 → 维持 ON';
-      note = 'ON时任一条件触发即转OFF；中间区域维持ON。OFF→ON条件仅在已OFF时适用。';
-    }
-    if (!stock) {
       const goldActual = Number(data.gold_actual_weight), goldDesired = status === "ON" ? 25 : 5;
-      note += '<br>信号' + status + ' → 黄金目标' + weight(goldDesired) + '%；当前实际黄金权重' + weight(goldActual) + '%，每次周度复核最多向目标调10个百分点。';
-      if (goldActual !== goldDesired) note += ' 信号反转时也朝新目标每次最多调整10个百分点。';
+      const nextGold = goldActual === goldDesired ? goldActual : (goldActual < goldDesired ? Math.min(goldDesired, goldActual + 10) : Math.max(goldDesired, goldActual - 10));
+      if (status === "OFF") {
+        const a = ratio > 1.05, b = r252 > -20;
+        conditions = '<div class="cond-group-label">转强条件 · 两项同时满足 → 信号目标25%</div>' +
+          conditionRow('P / MA200 <span class="op">&gt; 1.05</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a, a ? "日线读数已满足" : "未满足") +
+          conditionRow('R252 <span class="op">&gt; −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b, b ? "日线读数已满足" : "未满足");
+        edgeHint = "距转强上沿 " + fmt(Math.max(0, 1.05 - ratio), 4);
+      } else {
+        const a = ratio < 0.95, b = r252 <= -20;
+        conditions = '<div class="cond-group-label">转弱条件 · 任一触发 → 信号目标5%</div>' +
+          conditionRow('P / MA200 <span class="op">&lt; 0.95</span>', '当前 ' + fmt(ratio, 4) + ' · P=' + fmt(m.P, 6) + ' / MA200=' + fmt(m.MA200, 6), a, a ? "日线读数已触发" : "未触发") +
+          conditionRow('R252 <span class="op">≤ −20%</span>', '当前 ' + pct(r252, 3) + ' · 距252日最高收盘的回撤', b, b ? "日线读数已触发" : "未触发");
+        edgeHint = "距转弱下沿 " + fmt(Math.max(0, ratio - 0.95), 4);
+      }
+      const tier = function (value, name, cls) { return '<span class="gold-tier ' + cls + (goldActual === value ? ' current' : '') + (goldDesired === value ? ' target' : '') + '"><b>' + value + '%</b><small>' + name + '</small></span>'; };
+      conditions += '<div class="gold-tier-box"><div class="gold-tier-caption">实际黄金仓位 · 三档平滑，每周最多移动10个百分点</div><div class="gold-tier-track">' +
+        tier(5, "防守档", "low") + '<span class="gold-tier-link">⇄</span>' + tier(15, "过渡档", "mid") + '<span class="gold-tier-link">⇄</span>' + tier(25, "进攻档", "high") + '</div>' +
+        '<div class="gold-tier-move">当前实际 <b>' + weight(goldActual) + '%</b> ｜ 周频信号目标 <b>' + weight(goldDesired) + '%</b> ｜ ' + (goldActual === goldDesired ? '已在目标档' : '下次复核 ' + weight(goldActual) + '% → ' + weight(nextGold) + '%') + '</div></div>';
+      verdict = goldActual === goldDesired ? '实际' + weight(goldActual) + '%档 · 已到信号目标' + weight(goldDesired) + '%档' : '实际' + weight(goldActual) + '%档 → 下次复核' + weight(nextGold) + '%档';
+      note = '周频信号只决定目标档位：转强目标25%，转弱目标5%，中间维持原信号。每次周度复核最多向目标移动10个百分点；中途反转也向新目标最多移动10个百分点。';
     }
-    const edgeHint = status === "OFF" ? "距转ON上沿 " + fmt(Math.max(0, 1.05 - ratio), 4) : "距ON退出下沿 " + fmt(Math.max(0, ratio - 0.95), 4);
     return '<article class="switch-card panel ' + classKey + '">' +
       '<div class="switch-head"><div class="switch-icon">' + icon + '</div><div class="switch-title"><h3>' + label + '</h3><small>' + desc + '</small></div>' + badge + '</div>' +
       '<div class="metric-lead"><span class="ml-label">P / MA200 · 相对200个交易日均线</span><strong class="num">' + fmt(ratio, 4) + '</strong><span class="ml-hint">' + edgeHint + '</span></div>' +
@@ -541,7 +560,7 @@
       '<div class="tilt-gate ' + (brakeNormal ? "on" : "no") + '"><i>' + (brakeNormal ? "✓" : "×") + '</i><div><span>日频止跌</span><b>' + esc(data.brake_name) + '</b><small>' + (brakeNormal ? '已满足' : '需要正常0档') + '</small></div></div>' +
       '</div><p class="tilt-reason"><b>当前判断：</b>' + esc(reason) + '。黄金周频状态不影响是否启用；止跌一档/二档或股票OFF时暂停。</p></div>' +
       '<div class="tilt-flow"><div class="cond-group-label">启用后的权重转移</div><div class="tilt-transfer"><div class="tilt-leg minus"><span>红利低波</span><strong>−15</strong><small>个百分点</small></div><div class="tilt-arrow">→</div><div class="tilt-leg plus"><span>创业板</span><strong>+15</strong><small>个百分点</small></div></div><p>这是正式ON之后的加强规则，不是独立追涨信号；债券、黄金和总权益不变，不加杠杆。</p></div>' +
-      '<div class="tilt-targets"><div class="cond-group-label">启用后的目标权重 · 正式ON且正常0档</div>' + targetLine(5) + targetLine(15) + targetLine(25) + '<p>黄金实际权重按周度复核变化：信号ON目标25%、OFF目标5%，每次最多调整10个百分点；低波让出的15个百分点与黄金无关。优先顺序：正式股票周频ON ＞ 修复试探 ＞ OFF防守。</p></div></div></section>';
+      '<div class="tilt-targets"><div class="cond-group-label">启用后的目标权重 · 正式ON且正常0档</div>' + targetLine(5) + targetLine(15) + targetLine(25) + '<p>黄金实际权重按周度复核变化：周频信号偏强目标25%、偏弱目标5%，每次最多调整10个百分点；低波让出的15个百分点与黄金无关。优先顺序：正式股票周频ON ＞ 修复试探 ＞ OFF防守。</p></div></div></section>';
   }
 
   function renderProbe(data) {
@@ -654,7 +673,7 @@
       '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">页面打开时自动重算</span></div>' +
       '<article class="panel lower-panel"><div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
       '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
-      '<div class="basis-row"><span class="basis-no">03</span><div><strong>六类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足条件时启用。黄金信号ON目标25%、OFF目标5%，每周复核最多调10个百分点，债吸收黄金差额。红利低波自保仅在股票OFF、未试探、止跌正常且低波自身DD20≤−10%时减半，差额入债；自身恢复后回补。</span></div></div></div></article></div></section>';
+      '<div class="basis-row"><span class="basis-no">03</span><div><strong>六类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足条件时启用。黄金实际权重按周度复核在三档5%／15%／25%间移动，每周最多调10个百分点，目标档由周频信号决定：偏强25%、偏弱5%，债吸收黄金差额。红利低波自保仅在股票OFF、未试探、止跌正常且低波自身DD20≤−10%时减半，差额入债；自身恢复后回补。</span></div></div></div></article></div></section>';
   }
 
   function tableRow(row, data) {
@@ -675,7 +694,7 @@
   function renderDialog(data) {
     return '<dialog class="rules" id="rulesDialog"><div class="dialog-head"><div><div class="eyebrow">规则速查 / 24 STATES</div><h2>完整目标权重表 · 24种目标状态</h2><p>顺序：债券 / 红利低波 / 黄金 / 创业板。基础21行由7种股票·止跌·试探状态 × 黄金实际权重5% / 15% / 25%组成；另加3行红利低波自保减半：仅股票OFF、非试探、止跌正常0档，且低波自身DD20≤−10%时生效。</p></div><button class="close-btn" id="closeRules" aria-label="关闭">×</button></div>' +
       '<div class="table-scroll"><table class="states"><thead><tr><th>规则分支</th><th>股票周频</th><th>黄金实际权重</th><th>止跌档位</th><th>λ</th><th>债</th><th>红利低波</th><th>黄金</th><th>创业板</th><th>附加规则</th></tr></thead><tbody>' + data.table.map(function (r) { return tableRow(r, data); }).join("") + '</tbody></table></div>' +
-      '<div class="dialog-foot">黄金平滑：信号从ON转OFF为25→15→5，从OFF转ON为5→15→25；每步均在周度复核后最多调10个百分点，中途反转也向新目标最多调10个百分点。红利低波自保：自身DD20_lv≤−10%打开风险；自身P_lv>MA20_lv×1.05且DD20_lv>−8%恢复。仅股票OFF、未处于修复试探、止跌正常0档时有资格执行：低波减半、差额入债；失去资格则暂停但保留风险状态。止跌：正常0档首次DD20≤−10%到一档；一档后DD20≤−15%到二档；解除须同时P>MA20×1.05且DD20>−8%。修复试探：C为价格与回撤两项同时成立，连续3个交易日C成立且股票OFF、止跌正常才进入；任一交易日C失效则下一交易日退出。债券=100−低波−创业板−黄金实际权重。</div></dialog>';
+      '<div class="dialog-foot">黄金三档：实际权重为5%防守档／15%过渡档／25%进攻档，周频信号只决定目标档（偏强25%、偏弱5%）；每次周度复核最多向目标移动10个百分点，持续偏弱为25→15→5，持续偏强为5→15→25，中途反转也朝新目标最多移动10个百分点。红利低波自保：自身DD20_lv≤−10%打开风险；自身P_lv>MA20_lv×1.05且DD20_lv>−8%恢复。仅股票OFF、未处于修复试探、止跌正常0档时有资格执行：低波减半、差额入债；失去资格则暂停但保留风险状态。止跌：正常0档首次DD20≤−10%到一档；一档后DD20≤−15%到二档；解除须同时P>MA20×1.05且DD20>−8%。修复试探：C为价格与回撤两项同时成立，连续3个交易日C成立且股票OFF、止跌正常才进入；任一交易日C失效则下一交易日退出。债券=100−低波−创业板−黄金实际权重。</div></dialog>';
   }
 
   function renderFooter(data) {
