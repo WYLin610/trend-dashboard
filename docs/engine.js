@@ -201,7 +201,7 @@
     state.indicators = { as_of: latest, stock: side(stock, si, fS), gold: side(gold, gi, fG), brake: brakeMetrics(stock, si, fS), lowvol: brakeMetrics(lowvol, lIdx.get(latest), fL), normalization: "复权总回报指数定基到起始快照；仅比例与回撤用于信号。" };
     const nxt = cal.nextTrading(latest), nxtText = nxt ? nxt + "（" + weekdayCn(nxt) + "）" : "下一交易日（日历未覆盖，需核实）";
     let kind = "none", actionText = "无。维持现有仓位，不因未跨阈值的日常波动操作。";
-    if (latestRec && latestRec.state_changed) { kind = "state_change"; actionText = "下一交易日（" + nxtText + "）收盘按新目标调整至：" + state.target_text + "。"; if (latestRec.is_month_end_trading_day) actionText += "当日同时是月度例行再平衡确认日，按该唯一目标一次调整，不重复叠加。"; }
+    if (latestRec && latestRec.target_changed) { kind = "state_change"; actionText = "下一交易日（" + nxtText + "）收盘按新目标调整至：" + state.target_text + "。"; if (latestRec.is_month_end_trading_day) actionText += "当日同时是月度例行再平衡确认日，按该唯一目标一次调整，不重复叠加。"; }
     else if (latestRec && latestRec.is_month_end_trading_day) { kind = "month_end_rebalance"; actionText = "下一交易日（" + nxtText + "）收盘按当前目标做月度例行再平衡：" + state.target_text + "。"; }
     state.last_decision = { signal_date: latest, action_required: kind !== "none", action_kind: kind, next_trading_day: nxt, action_text: actionText, events_since_last_run: events };
     const dailyDelta = {
