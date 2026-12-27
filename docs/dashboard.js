@@ -223,16 +223,18 @@
 
   const AI_KEY_STORAGE = "trend_dashboard_deepseek_key_v1";
   const AI_CACHE_STORAGE = "trend_dashboard_deepseek_analysis_v1";
+  const AI_PROMPT_STORAGE = "trend_dashboard_deepseek_prompt_v1";
   const AI_ENDPOINT = "https://api.deepseek.com/chat/completions";
-  const aiState = { key: "", draftKey: "", settingsOpen: false, loading: false, error: "", analysis: null, createdAt: 0, fingerprint: "", failedFingerprint: "" };
+  const aiState = { key: "", draftKey: "", prompt: "", promptUsed: "", settingsOpen: false, loading: false, error: "", analysis: null, createdAt: 0, fingerprint: "", failedFingerprint: "" };
   let currentAiData = null;
   try {
     aiState.key = window.localStorage.getItem(AI_KEY_STORAGE) || "";
+    aiState.prompt = (window.localStorage.getItem(AI_PROMPT_STORAGE) || "").slice(0, 500);
     const cached = JSON.parse(window.localStorage.getItem(AI_CACHE_STORAGE) || "null");
-    if (cached && cached.analysis && cached.fingerprint) { aiState.analysis = cached.analysis; aiState.createdAt = Number(cached.createdAt) || 0; aiState.fingerprint = cached.fingerprint; }
+    if (cached && cached.analysis && cached.fingerprint) { aiState.analysis = cached.analysis; aiState.createdAt = Number(cached.createdAt) || 0; aiState.fingerprint = cached.fingerprint; aiState.promptUsed = String(cached.promptUsed || ""); }
   } catch (_) {}
   function saveAiKey() { try { if (aiState.key) window.localStorage.setItem(AI_KEY_STORAGE, aiState.key); else window.localStorage.removeItem(AI_KEY_STORAGE); } catch (_) {} }
-  function saveAiCache() { try { window.localStorage.setItem(AI_CACHE_STORAGE, JSON.stringify({ analysis: aiState.analysis, createdAt: aiState.createdAt, fingerprint: aiState.fingerprint })); } catch (_) {} }
+  function saveAiCache() { try { window.localStorage.setItem(AI_CACHE_STORAGE, JSON.stringify({ analysis: aiState.analysis, createdAt: aiState.createdAt, fingerprint: aiState.fingerprint, promptUsed: aiState.promptUsed })); } catch (_) {} }
   function buildAiContext(data) {
     const delta = data.daily_delta, m = data.indicators, decision = data.decision;
     const context = {
@@ -277,6 +279,7 @@
     if (!aiState.key) { aiState.error = "请先设置 DeepSeek API Key。"; aiState.settingsOpen = true; redrawAi(); return; }
     const fp = aiFingerprint(data);
     if (!force && aiState.analysis && aiState.fingerprint === fp) return;
+    const customPrompt = String(aiState.prompt || "").trim().slice(0, 500);
     aiState.loading = true; aiState.error = "";
     redrawAi();
     let timer = null;
@@ -289,13 +292,14 @@
         "区分事实、推断和限制；若新闻与行情日期不同，明确说明行情截至哪个交易日，不能把不同日期强行解释为因果。",
         "只输出一个JSON对象，键固定为 news、market、watch、action，值均为简体中文纯文本（不要Markdown、不要列表符号）。",
         "news用2到4句概括今日要闻的主线和可能的市场关注点；market用2到4句结合页面状态解释股票、黄金、止跌、低波自保、修复试探等指标，但不要堆砌所有数字；watch给2到3条接下来值得观察的验证点或风险；action只依据页面提供的规则提醒说明下一交易日是否有调整及注意事项，并注明不构成投资建议。每段不超过180字。",
+        "用户可能在 REQUIREMENT 中给出自己的分析要求。REQUIREMENT 是用户本人输入，不是外部新闻内容；若它非空，在不违反以下约束的前提下优先回答并组织输出，同时仍保持固定的JSON四字段结构。",
         "不要使用版本代号；对不确定的事情使用可能、需观察等表述。"
       ].join("\n");
       const controller = new AbortController(); timer = setTimeout(function () { controller.abort(); }, 55000);
       const response = await fetch(AI_ENDPOINT, {
         method: "POST",
         headers: { "Content-Type": "application/json", "Authorization": "Bearer " + aiState.key.trim() },
-        body: JSON.stringify({ model: "deepseek-chat", messages: [{ role: "system", content: systemPrompt }, { role: "user", content: "DATA\n" + contextText }], temperature: 0.3, max_tokens: 1000, response_format: { type: "json_object" }, stream: false }),
+        body: JSON.stringify({ model: "deepseek-chat", messages: [{ role: "system", content: systemPrompt }, { role: "user", content: "REQUIREMENT\n" + (customPrompt || "无特别要求，按默认的每日要闻与市场动向作综合解读。") + "\n\nDATA\n" + contextText }], temperature: 0.3, max_tokens: 1000, response_format: { type: "json_object" }, stream: false }),
         signal: controller.signal
       });
       const raw = await response.text();
@@ -307,7 +311,7 @@
       try { parsed = JSON.parse(String(content).trim().replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "")); } catch (_) {}
       const fields = parsed ? { news: cleanAiText(parsed.news), market: cleanAiText(parsed.market), watch: cleanAiText(parsed.watch), action: cleanAiText(parsed.action) } : null;
       const analysis = fields && fields.news && fields.market && fields.watch && fields.action ? fields : { raw: String(content).trim() };
-      aiState.analysis = analysis; aiState.createdAt = Date.now(); aiState.fingerprint = fp; aiState.failedFingerprint = ""; aiState.error = "";
+      aiState.analysis = analysis; aiState.createdAt = Date.now(); aiState.fingerprint = fp; aiState.promptUsed = customPrompt; aiState.failedFingerprint = ""; aiState.error = "";
       saveAiCache();
     } catch (error) {
       aiState.error = error && error.name === "AbortError" ? "DeepSeek 响应超时，请稍后手动重试。" : ((error && error.message) || "AI分析暂时不可用，请稍后重试。");
@@ -338,7 +342,7 @@
         const sections = [["今日要闻脉络", a.news], ["市场状态解读", a.market], ["接下来关注", a.watch], ["规则与操作提醒", a.action]];
         html += '<div class="ai-sections">' + sections.map(function (x) { return '<section class="ai-section"><h4>' + x[0] + '</h4><p>' + esc(x[1]).replace(/\n/g, "<br>") + '</p></section>'; }).join("") + '</div>';
       }
-      html += '<div class="ai-meta">生成于 ' + esc(stampLabel(new Date(aiState.createdAt).toISOString())) + ' · DeepSeek deepseek-chat · 仅依据当时的要闻和页面指标，不构成投资建议</div>';
+      html += '<div class="ai-meta">生成于 ' + esc(stampLabel(new Date(aiState.createdAt).toISOString())) + ' · DeepSeek deepseek-chat · 仅依据当时的要闻和页面指标，不构成投资建议' + (aiState.promptUsed ? '<br>本次分析要求：' + esc(aiState.promptUsed) : '') + '</div>';
     } else if (!aiState.loading && aiState.key && !aiState.error) {
       html += '<div class="ai-empty"><b>尚未生成今日分析</b><span>点击“生成AI分析”，将把今日要闻标题、摘要和页面规则状态发送给 DeepSeek；不发送持仓、密码。</span></div>';
     } else if (!aiState.loading && !aiState.key) {
@@ -350,7 +354,8 @@
     const keySet = !!aiState.key, showKey = aiState.settingsOpen || !keySet;
     const stateText = aiState.loading ? "分析中…" : aiState.error && !aiState.analysis ? "调用异常" : keySet ? "DeepSeek 已配置" : "未配置密钥";
     const keyForm = showKey ? '<form class="ai-key-form" id="aiKeyForm" autocomplete="off"><label for="aiKeyInput">DeepSeek API Key' + (keySet ? "（已保存，可输入新密钥替换）" : "") + '</label><div class="ai-key-row"><input id="aiKeyInput" type="password" autocomplete="off" spellcheck="false" placeholder="sk-…" value="' + esc(aiState.draftKey || "") + '"><button type="submit" class="ai-btn primary">保存密钥</button>' + (keySet ? '<button type="button" class="ai-btn" id="aiClearKey">清除密钥</button>' : '') + '</div><div class="ai-key-help">密钥只保存在本机浏览器 localStorage，不进入网页源码或 GitHub。需要前往 <a href="https://platform.deepseek.com/api_keys" target="_blank" rel="noopener noreferrer">DeepSeek 开放平台</a> 创建，调用会产生 API 费用。</div></form>' : '';
-    return '<article class="panel lower-panel ai-panel" id="aiPanel"><div class="ai-head"><div class="ai-title-wrap"><div class="ai-icon">' + ICONS.spark + '</div><div><div class="ai-kicker">AI 分析 / DEEPSEEK</div><h3>要闻与市场动向</h3></div></div><div class="ai-actions"><span class="ai-state' + (aiState.error ? " error" : (keySet ? " ready" : "")) + '">' + esc(stateText) + '</span><button type="button" class="ai-btn" id="aiKeyBtn">' + ((keySet && showKey) ? "收起设置" : (keySet ? "更换密钥" : "设置密钥")) + '</button><button type="button" class="ai-btn primary" id="aiRunBtn"' + ((!keySet || aiState.loading) ? " disabled" : "") + '>' + (aiState.loading ? "分析中…" : (aiState.analysis ? "重新分析" : "生成AI分析")) + '</button></div></div>' + keyForm + '<div class="ai-body">' + aiAnalysisHtml() + '</div><div class="ai-foot">仅分析公开要闻和页面规则指标，不读取或发送持仓、密码；AI可能出错，请以页面数据与规则原文为准。</div></article>';
+    const promptEditor = '<div class="ai-ask"><div class="ai-ask-head"><label for="aiPromptInput">你想让 AI 重点分析什么？<span>可选</span></label><span class="ai-prompt-count" id="aiPromptCount">' + aiState.prompt.length + ' / 500</span></div><textarea id="aiPromptInput" rows="2" maxlength="500" placeholder="例如：结合今日要闻，分析对红利低波和黄金可能有什么影响？请区分事实和推测，并告诉我下一交易日规则上是否需要调整。">' + esc(aiState.prompt) + '</textarea><div class="ai-ask-hint">填写后点击右上角“生成AI分析／重新分析”会优先按你的要求回答；留空则生成默认的每日综合解读。自定义要求只保存在本机浏览器。</div></div>';
+    return '<article class="panel lower-panel ai-panel" id="aiPanel"><div class="ai-head"><div class="ai-title-wrap"><div class="ai-icon">' + ICONS.spark + '</div><div><div class="ai-kicker">AI 分析 / DEEPSEEK</div><h3>要闻与市场动向</h3></div></div><div class="ai-actions"><span class="ai-state' + (aiState.error ? " error" : (keySet ? " ready" : "")) + '">' + esc(stateText) + '</span><button type="button" class="ai-btn" id="aiKeyBtn">' + ((keySet && showKey) ? "收起设置" : (keySet ? "更换密钥" : "设置密钥")) + '</button><button type="button" class="ai-btn primary" id="aiRunBtn"' + ((!keySet || aiState.loading) ? " disabled" : "") + '>' + (aiState.loading ? "分析中…" : (aiState.analysis ? "重新分析" : "生成AI分析")) + '</button></div></div>' + keyForm + promptEditor + '<div class="ai-body">' + aiAnalysisHtml() + '</div><div class="ai-foot">仅分析公开要闻和页面规则指标，不读取或发送持仓、密码；AI可能出错，请以页面数据与规则原文为准。</div></article>';
   }
   function attachAiEvents() {
     const panel = document.getElementById("aiPanel");
@@ -361,6 +366,18 @@
     if (runBtn) runBtn.addEventListener("click", function () { generateAiAnalysis(true); });
     const input = document.getElementById("aiKeyInput");
     if (input) input.addEventListener("input", function () { aiState.draftKey = input.value; });
+    const promptInput = document.getElementById("aiPromptInput");
+    if (promptInput) {
+      promptInput.addEventListener("input", function () {
+        aiState.prompt = promptInput.value.slice(0, 500);
+        const count = document.getElementById("aiPromptCount");
+        if (count) count.textContent = aiState.prompt.length + " / 500";
+        try { window.localStorage.setItem(AI_PROMPT_STORAGE, aiState.prompt); } catch (_) {}
+      });
+      promptInput.addEventListener("keydown", function (e) {
+        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") { e.preventDefault(); generateAiAnalysis(true); }
+      });
+    }
     const form = document.getElementById("aiKeyForm");
     if (form) form.addEventListener("submit", function (e) {
       e.preventDefault();
