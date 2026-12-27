@@ -21,7 +21,8 @@
     brake: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3 4.5 6v5.2c0 4.7 3.1 8.3 7.5 9.8 4.4-1.5 7.5-5.1 7.5-9.8V6L12 3Z"/><path d="M8.5 9.5h7M8.5 13h7M8.5 16.5h4"/></svg>',
     decision: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.6"/><path d="M12 7.6v4.8l3 1.8"/></svg>',
     table: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="5" width="17" height="14" rx="2"/><path d="M3.5 10h17M9 10v9"/></svg>',
-    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.7-4.2L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.7 4.2L20 16"/><path d="M20 20v-4h-4"/></svg>'
+    refresh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14.7-4.2L4 8"/><path d="M4 4v4h4"/><path d="M4 13a8 8 0 0 0 14.7 4.2L20 16"/><path d="M20 20v-4h-4"/></svg>',
+    news: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4.5h11.5a2 2 0 0 1 2 2V19H7a2 2 0 0 1-2-2V4.5Z"/><path d="M18.5 9H20a1 1 0 0 1 1 1v7a2 2 0 0 1-2 2"/><path d="M8 8.5h7.5M8 12h7.5M8 15.5h4.5"/></svg>'
   };
 
   function esc(value) {
@@ -95,6 +96,126 @@
   }
   function nextRunLabel(next) {
     return next ? next.iso + " " + next.weekday + " " + next.time : "待更新交易日历";
+  }
+
+  const NEWS_API = "https://api-one-wscn.awtmt.com/apiv1/content/lives";
+  const NEWS_REFRESH_MS = 120000;
+  const newsState = { items: [], day: "", fetchedAt: 0, attemptAt: 0, error: "", loading: false };
+  function cleanNewsText(value) {
+    return String(value == null ? "" : value).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim();
+  }
+  function newsDateOf(seconds) { return isoDate(partsInShanghai(Number(seconds) * 1000)); }
+  function newsTimeOf(seconds) { const p = partsInShanghai(Number(seconds) * 1000); return pad(p.hour) + ":" + pad(p.minute); }
+  function newsDayLabel(day) {
+    const date = day || isoDate(partsInShanghai(Date.now()));
+    return date + " " + WEEKDAYS[new Date(date + "T00:00:00Z").getUTCDay()];
+  }
+  function normalizeNews(raw) {
+    const text = cleanNewsText(raw.content_text || raw.content || "");
+    let title = cleanNewsText(raw.title || raw.highlight_title || "");
+    if (!title) title = text.slice(0, 52) + (text.length > 52 ? "…" : "");
+    if (!title) return null;
+    let body = text;
+    if (body.startsWith(title)) body = body.slice(title.length).replace(/^[：:。\s]+/, "");
+    const summary = body && body !== title ? body.slice(0, 104) + (body.length > 104 ? "…" : "") : "";
+    let uri = "";
+    try {
+      const u = new URL(String(raw.uri || ""));
+      if (u.protocol === "https:" && (u.hostname === "wallstreetcn.com" || u.hostname.endsWith(".wallstreetcn.com"))) uri = u.href;
+    } catch (_) {}
+    return { id: String(raw.id || raw.uri || title), title: title, summary: summary, time: Number(raw.display_time) || 0, score: Number(raw.score) || 1, uri: uri };
+  }
+  function newsSimilarity(a, b) {
+    function grams(text) {
+      const s = String(text || "").toLowerCase().replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, "");
+      const set = new Set();
+      for (let i = 0; i < s.length - 1; i++) set.add(s.slice(i, i + 2));
+      return set;
+    }
+    const A = grams(a), B = grams(b);
+    if (!A.size || !B.size) return 0;
+    let overlap = 0;
+    A.forEach(function (x) { if (B.has(x)) overlap++; });
+    return overlap / (A.size + B.size - overlap);
+  }
+  async function fetchNewsChannel(channel) {
+    const controller = new AbortController(), timer = setTimeout(function () { controller.abort(); }, 15000);
+    try {
+      const url = NEWS_API + "?channel=" + encodeURIComponent(channel) + "&client=pc&limit=100&first_page=true&_=" + Date.now();
+      const res = await fetch(url, { cache: "no-store", headers: { "Accept": "application/json" }, signal: controller.signal, referrerPolicy: "origin" });
+      if (!res.ok) throw new Error("news http " + res.status);
+      const payload = await res.json();
+      if (payload.code !== 20000 || !payload.data || !Array.isArray(payload.data.items)) throw new Error("news payload invalid");
+      return payload.data.items;
+    } finally { clearTimeout(timer); }
+  }
+  function newsBodyHtml() {
+    if (!newsState.items.length) {
+      return newsState.error ? '<div class="news-empty"><b>暂时无法获取新闻</b><span>' + esc(newsState.error) + '</span></div>' : '<div class="news-loading"><i></i>正在获取市场要闻…</div>';
+    }
+    let html = newsState.error ? '<p class="news-warn">' + esc(newsState.error) + '</p>' : '';
+    html += '<ol class="news-list">' + newsState.items.map(function (item) {
+      const headline = esc(item.title);
+      const title = item.uri ? '<a href="' + esc(item.uri) + '" target="_blank" rel="noopener noreferrer">' + headline + '</a>' : headline;
+      return '<li class="news-item"><span class="news-time">' + newsTimeOf(item.time) + '</span><div class="news-copy"><strong>' + title + '</strong>' + (item.summary ? '<p>' + esc(item.summary) + '</p>' : '') + '</div><span class="news-tag ' + (item.score >= 3 ? "top" : "") + '">' + (item.score >= 3 ? "重点" : "重要") + '</span></li>';
+    }).join("") + '</ol>';
+    return html;
+  }
+  function newsUpdatedLabel() {
+    if (newsState.loading) return "正在获取…";
+    if (newsState.fetchedAt) return "更新于 " + newsTimeOf(newsState.fetchedAt / 1000);
+    return newsState.error ? "暂未获取" : "正在获取…";
+  }
+  async function loadNews(force) {
+    if (newsState.loading) return;
+    if (!force && Date.now() - newsState.attemptAt < NEWS_REFRESH_MS) return;
+    newsState.attemptAt = Date.now();
+    newsState.loading = true;
+    try {
+      const results = await Promise.allSettled([fetchNewsChannel("global-channel"), fetchNewsChannel("a-stock-channel")]);
+      const raw = [];
+      results.forEach(function (r) { if (r.status === "fulfilled") raw.push.apply(raw, r.value); });
+      if (!raw.length) throw new Error("news sources unavailable");
+      const unique = new Map();
+      raw.forEach(function (x) {
+        const item = normalizeNews(x);
+        if (!item || item.score < 2) return;
+        const old = unique.get(item.id);
+        if (!old || item.time > old.time) unique.set(item.id, item);
+      });
+      const important = Array.from(unique.values()).sort(function (a, b) { return b.time - a.time; });
+      if (!important.length) throw new Error("no important items");
+      const today = isoDate(partsInShanghai(Date.now()));
+      let day = today;
+      if (!important.some(function (x) { return newsDateOf(x.time) === today; })) {
+        const days = Array.from(new Set(important.map(function (x) { return newsDateOf(x.time); }))).sort().reverse();
+        if (days.length) day = days[0];
+      }
+      const ranked = important.filter(function (x) { return newsDateOf(x.time) === day; }).sort(function (a, b) { return (b.score - a.score) || (b.time - a.time); });
+      const selected = [];
+      ranked.forEach(function (item) {
+        if (selected.some(function (other) { return newsSimilarity(other.title, item.title) >= 0.4; })) return;
+        selected.push(item);
+      });
+      newsState.items = selected.slice(0, 6);
+      newsState.day = day;
+      newsState.fetchedAt = Date.now();
+      newsState.error = "";
+    } catch (_) {
+      newsState.error = newsState.items.length ? "新闻更新失败，显示上次获取内容；稍后自动重试。" : "新闻源暂时不可用，稍后自动重试；不影响规则计算。";
+    } finally {
+      newsState.loading = false;
+      const body = document.getElementById("newsBody");
+      const updated = document.getElementById("newsUpdated");
+      if (body) body.innerHTML = newsBodyHtml();
+      if (updated) updated.textContent = newsUpdatedLabel();
+    }
+  }
+  function renderNewsCard() {
+    return '<article class="panel lower-panel news-panel" id="newsPanel">' +
+      '<div class="news-head"><div class="news-title-wrap"><div class="news-icon">' + ICONS.news + '</div><div><div class="news-kicker">每日要闻 / DAILY BRIEF</div><h3>市场重要新闻</h3></div></div><span class="news-date">' + esc(newsDayLabel(newsState.day)) + '</span></div>' +
+      '<div id="newsBody" class="news-body">' + newsBodyHtml() + '</div>' +
+      '<div class="news-foot"><span id="newsUpdated">' + esc(newsUpdatedLabel()) + '</span><span>来源：<a href="https://wallstreetcn.com/livenews/" target="_blank" rel="noopener noreferrer">华尔街见闻快讯</a> · 按来源重要性标记筛选，不构成投资建议</span></div></article>';
   }
 
   function allocationNotes(data) {
@@ -527,8 +648,8 @@
 
   function renderLower(data) {
     return '<section class="lower-grid">' +
-      '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">04</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">仅记录确认变化</span></div>' +
-      '<article class="panel lower-panel"><ol class="timeline">' + renderTimeline(data) + '</ol></article></div>' +
+      '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">04</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">信号仅记录确认变化</span></div>' +
+      '<div class="timeline-news-grid"><article class="panel lower-panel"><ol class="timeline">' + renderTimeline(data) + '</ol></article>' + renderNewsCard() + '</div></div>' +
       '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">页面打开时自动重算</span></div>' +
       '<article class="panel lower-panel"><div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
       '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
@@ -598,6 +719,7 @@
       renderLower(data) + '</main>' + renderFooter(data) + renderDialog(data) + '</div>';
     attachEvents();
     updateLive();
+    loadNews(false);
   }
 
   function updateLive() {
