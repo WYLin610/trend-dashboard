@@ -292,11 +292,40 @@ h3 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 670; letter-spac
 .switch-foot small b { color: #a8b9b7; font-weight: 500; }
 
 /* ── Lower panels ─────────────────────── */
-.lower-grid { display: grid; grid-template-columns: 1.38fr 1fr; gap: 18px; margin-bottom: 28px; }
+.lower-grid { display: grid; grid-template-columns: 1fr; gap: 27px; margin-bottom: 28px; }
 .lower-column { display: flex; flex-direction: column; min-width: 0; }
 .lower-column > .lower-panel { flex: 1; }
 .lower-panel { padding: 24px 26px 22px; min-height: 228px; }
 .lower-panel .timeline, .lower-panel .basis-list { margin-top: 0; }
+.timeline-news-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; align-items: stretch; }
+.news-panel { min-width: 0; display: flex; flex-direction: column; background: linear-gradient(155deg, rgba(18, 43, 56, .89), rgba(9, 26, 37, .93)); }
+.news-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.news-title-wrap { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.news-icon { width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center; flex: 0 0 auto; color: #e9c98d; background: rgba(230, 189, 124, .10); border: 1px solid rgba(230, 189, 124, .23); }
+.news-icon svg { width: 19px; height: 19px; }
+.news-kicker { color: #829b9e; font-size: 9.3px; font-weight: 600; letter-spacing: .11em; line-height: 1.45; }
+.news-head h3 { margin-top: 2px; font-size: 18px; }
+.news-date { margin-top: 2px; padding: 4px 8px; border: 1px solid rgba(230, 189, 124, .22); border-radius: 8px; background: rgba(230, 189, 124, .07); color: #efd199; font: 600 10.5px/1.4 "Bahnschrift", "Microsoft YaHei UI", sans-serif; white-space: nowrap; }
+.news-body { flex: 1; margin-top: 13px; }
+.news-list { list-style: none; margin: 0; padding: 0; }
+.news-item { display: grid; grid-template-columns: 37px minmax(0, 1fr) auto; align-items: start; gap: 8px; padding: 9px 0; border-top: 1px solid rgba(149, 183, 188, .10); }
+.news-item:first-child { border-top: 0; padding-top: 2px; }
+.news-time { padding-top: 2px; color: #91a8aa; font: 550 10.5px/1.45 "Bahnschrift", "Microsoft YaHei UI", sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.news-copy { min-width: 0; }
+.news-copy strong { display: block; color: #dce9e5; font-size: 12.5px; font-weight: 600; line-height: 1.55; }
+.news-copy a { color: #e2eee9; text-decoration: none; transition: color .15s ease; }
+.news-copy a:hover { color: #ffe0a3; text-decoration: underline; }
+.news-copy p { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin: 4px 0 0; color: #8da3a7; font-size: 10.5px; line-height: 1.62; }
+.news-tag { margin-top: 2px; padding: 3px 5px; border: 1px solid rgba(145, 174, 179, .17); border-radius: 6px; color: #aabdbc; background: rgba(143, 174, 179, .06); font-size: 9px; font-weight: 600; white-space: nowrap; }
+.news-tag.top { border-color: rgba(239, 185, 88, .28); color: #ffe0a3; background: rgba(239, 185, 88, .10); }
+.news-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px 12px; margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(149, 183, 188, .10); color: #7f979c; font-size: 9.5px; line-height: 1.6; }
+.news-foot a { color: #a8c9c5; text-decoration: none; }
+.news-foot a:hover { text-decoration: underline; }
+.news-loading, .news-empty { min-height: 150px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #8ea5a6; font-size: 11px; line-height: 1.7; text-align: center; }
+.news-loading i { width: 7px; height: 7px; border-radius: 50%; background: #e9c88c; animation: breathe 1.7s ease-in-out infinite; }
+.news-empty b { color: #c6d5d2; font-size: 12.5px; }
+.news-empty span { max-width: 290px; }
+.news-warn { margin: 0 0 8px; padding: 6px 8px; border: 1px solid rgba(255, 166, 94, .22); border-radius: 7px; color: #d9bd96; background: rgba(255, 166, 94, .06); font-size: 10.2px; line-height: 1.55; }
 .panel-head-row { display: flex; align-items: flex-start; justify-content: space-between; gap: 15px; }
 .panel-head-row h2 { font-size: 21px; }
 .tiny-chip { font-size: 10.5px; color: #8da6ab; padding: 4px 8px; border-radius: 7px; border: 1px solid var(--line); background: rgba(5, 18, 26, .3); white-space: nowrap; margin-top: 2px; }
@@ -605,6 +634,9 @@ table.states td strong { font-weight: 650; color: #eaf2eb; }
   .holdings-body { grid-template-columns: 1fr; }
   .lower-grid { grid-template-columns: 1fr; }
   .top-right .clock { display: none; }
+}
+@media (max-width: 900px) {
+  .timeline-news-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
   .shell { width: calc(100% - 26px); }
