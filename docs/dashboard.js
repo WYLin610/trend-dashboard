@@ -213,7 +213,7 @@
       return '<div class="weight-delta changed"><span>' + name + '</span><div><b>' + weight(prevW[i]) + '% → ' + weight(curW[i]) + '%</b><small>' + (delta > 0 ? "+" : "−") + weight(Math.abs(delta)) + '个百分点</small></div></div>';
     }).join("") + '</div>';
     if (!dd.target_changed) weightHtml += '<p class="change-note">四项目标比例均未变。</p>';
-    let badge = "无需调整", badgeCls = "neutral", actionCls = "neutral", actionTitle = "没有新信号，无需新增调整", actionText = "下一交易日不因今天收盘产生新的调仓要求，维持原定安排即可。";
+    let badge = "无需调整", badgeCls = "neutral", actionCls = "neutral", actionTitle = "目标未变，无需调整", actionText = "下一交易日不因今天收盘产生新的调仓要求，维持原定安排即可；状态变化及原因见左侧。";
     if (decision.action_kind === "state_change") {
       badge = "需要调整"; badgeCls = "action"; actionCls = "action"; actionTitle = "下一交易日收盘：按新目标调整"; actionText = next + " 收盘时，按照上方的新目标权重调整；具体比例变化见左侧。此处只是规则提醒，不会自动下单。";
       if (dd.month_end_rebalance_day) { badge = "调整＋月末"; actionTitle = "下一交易日收盘：调整目标并完成月度再平衡"; actionText = next + " 收盘时，按照上方的新目标权重调整。当天同时是月末例行再平衡，按同一目标一次完成，不重复调整；不会自动下单。"; }
