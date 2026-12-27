@@ -109,37 +109,40 @@
     return c > 0 ? "等待确认（连续" + c + "/3日）" : "未触发";
   }
 
-  function replay(bundle, stockRows, goldRows, nowMs) {
+  function replay(bundle, stockRows, goldRows, lowvolRows, nowMs) {
     const base = bundle.dashboard, start = JSON.parse(JSON.stringify(bundle.state));
-    const stock = buildSeries(stockRows, "159915"), gold = buildSeries(goldRows, "518880");
+    const stock = buildSeries(stockRows, "159915"), gold = buildSeries(goldRows, "518880"), lowvol = buildSeries(lowvolRows, "563020");
     if (!start.repair_count && start.repair_count !== 0) start.repair_count = 0;
     start.repair_count = Number(start.repair_count || 0); start.repair_probe_active = !!start.repair_probe_active; start.repair_last_C = !!start.repair_last_C;
     start.gold_actual_weight = Number(start.gold_actual_weight);
     if (![5, 15, 25].includes(start.gold_actual_weight)) throw new Error("缺少有效的黄金实际目标权重（只允许5、15、25）");
-    const sIdx = new Map(stock.map(function (x, i) { return [x.d, i]; })), gIdx = new Map(gold.map(function (x, i) { return [x.d, i]; }));
+    start.lowvol_risk_on = !!start.lowvol_risk_on; start.lowvol_guard_active = !!start.lowvol_guard_active;
+    const sIdx = new Map(stock.map(function (x, i) { return [x.d, i]; })), gIdx = new Map(gold.map(function (x, i) { return [x.d, i]; })), lIdx = new Map(lowvol.map(function (x, i) { return [x.d, i]; }));
     const latest = stock[stock.length - 1].d, today = isoOf(nowMs);
     if (gold[gold.length - 1].d !== latest) throw new Error("两个资产最新数据日期不一致");
+    if (lowvol[lowvol.length - 1].d !== latest) throw new Error("红利低波最新数据日期与股票不一致");
     if (latest < start.as_of) throw new Error("数据源日期早于已保存快照");
     if (latest > today) throw new Error("净值日期晚于当前日期");
     const freshDates = stock.filter(function (x) { return x.d > start.as_of && x.d <= latest; }).map(function (x) { return x.d; });
     if (!freshDates.length) return { dashboard: base, updated: false, latest: latest, today: today, note: "已是最新收盘确认" };
-    for (const d of freshDates) if (!gIdx.has(d)) throw new Error("黄金ETF缺少同日复权记录 " + d);
+    for (const d of freshDates) { if (!gIdx.has(d)) throw new Error("黄金ETF缺少同日复权记录 " + d); if (!lIdx.has(d)) throw new Error("红利低波ETF缺少同日复权记录 " + d); }
     const anchorDate = start.initial_anchor.as_of;
-    if (!sIdx.has(anchorDate) || !gIdx.has(anchorDate)) throw new Error("数据源缺少起始快照日期");
+    if (!sIdx.has(anchorDate) || !gIdx.has(anchorDate) || !lIdx.has(anchorDate)) throw new Error("数据源缺少起始快照日期");
     const fS = base.indicators.stock.P / stock[sIdx.get(anchorDate)].raw;
     const fG = base.indicators.gold.P / gold[gIdx.get(anchorDate)].raw;
+    const fL = base.indicators.lowvol.P / lowvol[lIdx.get(anchorDate)].raw;
     const previousSnapshotDate = start.as_of;
     const cal = makeCalendar(base.schedule);
     let events = [], latestRec = null, state = start;
     const table = base.table;
-    function rowFor(stockState, b, probe, goldWeight) {
+    function rowFor(stockState, b, probe, goldWeight, guardActive) {
       const kind = probe ? "修复试探" : "常规";
-      const r = table.find(function (x) { return x.kind === kind && x.stock === stockState && x.brake_state === b && Number(x.gold_weight) === Number(goldWeight); });
-      if (!r) throw new Error("缺少目标状态 " + kind + "/" + stockState + "/" + b + "档/黄金" + goldWeight + "%");
+      const r = table.find(function (x) { return x.kind === kind && !!x.guard === !!guardActive && x.stock === stockState && x.brake_state === b && Number(x.gold_weight) === Number(goldWeight); });
+      if (!r) throw new Error("缺少目标状态 " + kind + "/" + stockState + "/" + b + "档/黄金" + goldWeight + "%/" + (guardActive ? "低波自保" : "常规"));
       return r;
     }
     for (const d of freshDates) {
-      const before = { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, gold_actual_weight: Number(state.gold_actual_weight), brake_state: state.brake_state, tilt: !!state.v6_tilt_active, probe: !!state.repair_probe_active, repair_count: Number(state.repair_count || 0), target: state.target_pct_bond_lowvol_gold_chinext.slice() };
+      const before = { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, gold_actual_weight: Number(state.gold_actual_weight), brake_state: state.brake_state, tilt: !!state.v6_tilt_active, probe: !!state.repair_probe_active, repair_count: Number(state.repair_count || 0), lowvol_risk_on: !!state.lowvol_risk_on, guard_active: !!state.lowvol_guard_active, target: state.target_pct_bond_lowvol_gold_chinext.slice() };
       const si = sIdx.get(d), gi = gIdx.get(d), reasons = [];
       const confirm = cal.isLastWeek(d);
       if (confirm) {
@@ -173,19 +176,29 @@
         else if (nb[0] !== 0) reasons.push("修复试探失效：止跌转为" + BRAKE_NAMES[nb[0]] + "，回到对应防守权重");
         else if (!cToday) reasons.push("修复试探退出：收盘不再满足修复条件C（P/MA20=" + bm.P_over_MA20.toFixed(4) + "、DD20=" + bm.DD20_pct.toFixed(4) + "%）");
       }
-      const row = rowFor(state.weekly_stock, nb[0], probe, state.gold_actual_weight);
+      const li = lIdx.get(d), lm = brakeMetrics(lowvol, li, fL), prevRisk = !!state.lowvol_risk_on;
+      let lvRisk = prevRisk;
+      if (!lvRisk && lm.DD20_pct <= -10) lvRisk = true;
+      else if (lvRisk && lm.P_over_MA20 > 1.05 && lm.DD20_pct > -8) lvRisk = false;
+      state.lowvol_risk_on = lvRisk;
+      if (lvRisk !== prevRisk) reasons.push(lvRisk ? "低波自身风险打开：DD20_lv=" + lm.DD20_pct.toFixed(4) + "%≤−10%" : "低波自身风险恢复：P_lv/MA20_lv=" + lm.P_over_MA20.toFixed(4) + ">1.05 且 DD20_lv=" + lm.DD20_pct.toFixed(4) + "%>−8%");
+      const guardActive = lvRisk && state.weekly_stock === "OFF" && !probe && nb[0] === 0;
+      state.lowvol_guard_active = guardActive;
+      if (guardActive && !before.guard_active) reasons.push("低波自保开关启用：低波自身风险打开，且股票OFF、未处于修复试探、止跌正常0档；低波目标减半，差额转入债券");
+      else if (!guardActive && before.guard_active) reasons.push("低波自保开关停止：" + (!lvRisk ? "低波自身恢复normal，回补低波目标" : "资格不再满足（股票转ON、进入修复试探或止跌非0档），按v8基础目标") + "；相应调整债券");
+      const row = rowFor(state.weekly_stock, nb[0], probe, state.gold_actual_weight, guardActive);
       const target = row.weights.slice(); state.target_pct_bond_lowvol_gold_chinext = target; state.target_text = targetText(target);
       const monthEnd = cal.isLastMonth(d);
-      const changed = before.weekly_stock !== state.weekly_stock || before.weekly_gold !== state.weekly_gold || before.gold_actual_weight !== Number(state.gold_actual_weight) || before.brake_state !== nb[0] || before.tilt !== active || before.probe !== probe;
+      const changed = before.weekly_stock !== state.weekly_stock || before.weekly_gold !== state.weekly_gold || before.gold_actual_weight !== Number(state.gold_actual_weight) || before.brake_state !== nb[0] || before.tilt !== active || before.probe !== probe || before.guard_active !== guardActive;
       if (changed) state.last_signal_change_date = d;
       if (monthEnd) state.last_month_end_confirmed_date = d;
-      const rec = { signal_date: d, is_weekly_confirmation_day: confirm, is_month_end_trading_day: monthEnd, state_changed: changed, reasons: reasons, target_changed: before.target.join("|") !== target.join("|"), before: before, after: { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, gold_actual_weight: Number(state.gold_actual_weight), brake_state: nb[0], tilt: active, probe: probe, repair_count: count, target: target } };
+      const rec = { signal_date: d, is_weekly_confirmation_day: confirm, is_month_end_trading_day: monthEnd, state_changed: changed, reasons: reasons, target_changed: before.target.join("|") !== target.join("|"), before: before, after: { weekly_stock: state.weekly_stock, weekly_gold: state.weekly_gold, gold_actual_weight: Number(state.gold_actual_weight), brake_state: nb[0], tilt: active, probe: probe, repair_count: count, lowvol_risk_on: lvRisk, guard_active: guardActive, target: target } };
       latestRec = rec;
       if (changed || monthEnd) events.push({ type: changed ? "state_change" : "month_end_rebalance", signal_date: d, month_end_rebalance_day: monthEnd, reasons: reasons.slice(), target_text: state.target_text, after: rec.after, before: before });
     }
     state.as_of = latest;
     const si = sIdx.get(latest), gi = gIdx.get(latest);
-    state.indicators = { as_of: latest, stock: side(stock, si, fS), gold: side(gold, gi, fG), brake: brakeMetrics(stock, si, fS), normalization: "复权总回报指数定基到起始快照；仅比例与回撤用于信号。" };
+    state.indicators = { as_of: latest, stock: side(stock, si, fS), gold: side(gold, gi, fG), brake: brakeMetrics(stock, si, fS), lowvol: brakeMetrics(lowvol, lIdx.get(latest), fL), normalization: "复权总回报指数定基到起始快照；仅比例与回撤用于信号。" };
     const nxt = cal.nextTrading(latest), nxtText = nxt ? nxt + "（" + weekdayCn(nxt) + "）" : "下一交易日（日历未覆盖，需核实）";
     let kind = "none", actionText = "无。维持现有仓位，不因未跨阈值的日常波动操作。";
     if (latestRec && latestRec.state_changed) { kind = "state_change"; actionText = "下一交易日（" + nxtText + "）收盘按新目标调整至：" + state.target_text + "。"; if (latestRec.is_month_end_trading_day) actionText += "当日同时是月度例行再平衡确认日，按该唯一目标一次调整，不重复叠加。"; }
@@ -211,13 +224,15 @@
     out.brake_state = state.brake_state; out.brake_name = state.brake_name; out.lambda = state.lambda;
     out.v6_tilt_active = !!state.v6_tilt_active; out.v6_tilt_status = state.v6_tilt_active ? "启用" : "暂停";
     out.gold_actual_weight = Number(state.gold_actual_weight); out.gold_desired_weight = state.weekly_gold === "ON" ? 25 : 5; out.gold_smoothing_step_pct = 10;
+    out.lowvol_risk_on = !!state.lowvol_risk_on; out.lowvol_guard_active = !!state.lowvol_guard_active; out.lowvol_multiplier = state.lowvol_guard_active ? 0.5 : 1;
+    out.lowvol_eligible = state.weekly_stock === "OFF" && !state.repair_probe_active && Number(state.brake_state) === 0;
     out.repair_count = state.repair_count; out.repair_probe_active = !!state.repair_probe_active; out.repair_last_C = !!state.repair_last_C; out.repair_last_checked_date = state.repair_last_checked_date; out.repair_probe_status = probeStatus(state);
     out.target_pct = state.target_pct_bond_lowvol_gold_chinext; out.target_text = state.target_text; out.effective_equity_pct = Number(out.target_pct[1]) + Number(out.target_pct[3]);
     out.last_signal_change_date = state.last_signal_change_date || null; out.last_month_end_confirmed_date = state.last_month_end_confirmed_date || null; out.last_run_at = nowMs ? new Date(nowMs).toISOString() : null;
     out.indicators = state.indicators; out.decision = state.last_decision; out.next_trading_day_after_asof = nxt; out.next_trading_day_weekday = nxt ? weekdayCn(nxt) : null;
     out.daily_delta = dailyDelta;
     out.events = events.slice(-8).reverse();
-    out.table.forEach(function (row) { row.is_current = row.kind === (state.repair_probe_active ? "修复试探" : "常规") && row.stock === state.weekly_stock && Number(row.gold_weight) === Number(state.gold_actual_weight) && row.brake_state === state.brake_state; });
+    out.table.forEach(function (row) { row.is_current = row.kind === (state.repair_probe_active ? "修复试探" : "常规") && !!row.guard === !!state.lowvol_guard_active && row.stock === state.weekly_stock && Number(row.gold_weight) === Number(state.gold_actual_weight) && row.brake_state === state.brake_state; });
     if (out.holdings) out.holdings.v6_comparison.target_pct = out.target_pct.slice();
     out.source.name = base.source.name + " · 页面打开时重算";
     out.source.live_feed = "交易日20:30后或下次打开页面时，按东方财富正式复权净值在浏览器内从已确认快照逐日重算；不依赖个人电脑开机。";
@@ -225,8 +240,8 @@
   }
 
   async function compute(bundle) {
-    const rows = await Promise.all([workerRows("159915"), workerRows("518880")]);
-    return replay(bundle, rows[0], rows[1], Date.now());
+    const rows = await Promise.all([workerRows("159915"), workerRows("518880"), workerRows("563020")]);
+    return replay(bundle, rows[0], rows[1], rows[2], Date.now());
   }
 
   window.PortfolioEngine = { compute: compute, replay: replay, _test: { buildSeries: buildSeries, side: side, brakeMetrics: brakeMetrics, weekly: weekly, brake: brake, probeStatus: probeStatus, makeCalendar: makeCalendar } };
