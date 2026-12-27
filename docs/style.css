@@ -406,7 +406,7 @@ h3 { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 670; letter-spac
 .holdings-note b { color: #c7b48f; font-weight: 550; }
 
 /* ── Low-volatility own-risk guard ────── */
-.lowvol-panel { --accent: #e6bd7c; --accent-soft: rgba(230, 189, 124, .10); --accent-line: rgba(230, 189, 124, .25); padding: 25px 28px 20px; margin-bottom: 0; background: linear-gradient(155deg, rgba(39, 37, 29, .90), rgba(10, 27, 36, .95)); overflow: hidden; }
+.lowvol-panel { --accent: #e6bd7c; --accent-soft: rgba(230, 189, 124, .10); --accent-line: rgba(230, 189, 124, .25); padding: 25px 28px 20px; margin-bottom: 0; background: linear-gradient(155deg, rgba(18, 43, 56, .89), rgba(9, 26, 37, .92)); overflow: hidden; }
 .lowvol-panel::before { content: ""; position: absolute; inset: 0 0 auto 0; height: 2px; background: linear-gradient(90deg, #e6bd7c, rgba(230, 189, 124, .12) 46%, transparent); }
 .switches > .lowvol-panel { grid-column: 1 / -1; }
 .lowvol-body { display: grid; grid-template-columns: .96fr 1fr 1.17fr; gap: 23px; margin-top: 15px; align-items: stretch; }
