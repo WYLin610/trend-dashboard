@@ -123,8 +123,18 @@
     if (lowvol[lowvol.length - 1].d !== latest) throw new Error("红利低波最新数据日期与股票不一致");
     if (latest < start.as_of) throw new Error("数据源日期早于已保存快照");
     if (latest > today) throw new Error("净值日期晚于当前日期");
+    const cal = makeCalendar(base.schedule);
+    const expectedParts = String(base.schedule.time || "17:00").split(":").map(Number);
+    const expectedHour = Number.isFinite(expectedParts[0]) ? expectedParts[0] : 17, expectedMinute = Number.isFinite(expectedParts[1]) ? expectedParts[1] : 0;
+    const nowClock = new Date(nowMs + SH), afterSchedule = nowClock.getUTCHours() * 60 + nowClock.getUTCMinutes() >= expectedHour * 60 + expectedMinute;
+    let expectedTradingDate = today;
+    for (let i = 0; i < 31; i++) { const st = cal.status(expectedTradingDate); if (st === "open" || st === "assumed_open") break; expectedTradingDate = addIso(expectedTradingDate, -1); }
+    const pendingSchedule = latest < expectedTradingDate && !afterSchedule, waitingForToday = latest < expectedTradingDate && afterSchedule;
     const freshDates = stock.filter(function (x) { return x.d > start.as_of && x.d <= latest; }).map(function (x) { return x.d; });
-    if (!freshDates.length) return { dashboard: base, updated: false, latest: latest, today: today, note: "已是最新收盘确认" };
+    if (!freshDates.length) {
+      const shown = Object.assign({}, base, { waiting_for_today: waitingForToday, pending_schedule: pendingSchedule, expected_trading_date: expectedTradingDate });
+      return { dashboard: shown, updated: false, latest: latest, today: today, expected_trading_date: expectedTradingDate, waiting_for_today: waitingForToday, pending_schedule: pendingSchedule, note: waitingForToday ? "已到确认时间，等待今日正式净值" : (pendingSchedule ? "尚未到今日确认时间" : "已是最新收盘确认") };
+    }
     for (const d of freshDates) { if (!gIdx.has(d)) throw new Error("黄金ETF缺少同日复权记录 " + d); if (!lIdx.has(d)) throw new Error("红利低波ETF缺少同日复权记录 " + d); }
     const anchorDate = start.initial_anchor.as_of;
     if (!sIdx.has(anchorDate) || !gIdx.has(anchorDate) || !lIdx.has(anchorDate)) throw new Error("数据源缺少起始快照日期");
@@ -132,7 +142,6 @@
     const fG = base.indicators.gold.P / gold[gIdx.get(anchorDate)].raw;
     const fL = base.indicators.lowvol.P / lowvol[lIdx.get(anchorDate)].raw;
     const previousSnapshotDate = start.as_of;
-    const cal = makeCalendar(base.schedule);
     let events = [], latestRec = null, state = start;
     const table = base.table;
     function rowFor(stockState, b, probe, goldWeight, guardActive) {
@@ -232,11 +241,12 @@
     out.indicators = state.indicators; out.decision = state.last_decision; out.next_trading_day_after_asof = nxt; out.next_trading_day_weekday = nxt ? weekdayCn(nxt) : null;
     out.daily_delta = dailyDelta;
     out.events = events.slice(-8).reverse();
+    out.waiting_for_today = waitingForToday; out.pending_schedule = pendingSchedule; out.expected_trading_date = expectedTradingDate;
     out.table.forEach(function (row) { row.is_current = row.kind === (state.repair_probe_active ? "修复试探" : "常规") && !!row.guard === !!state.lowvol_guard_active && row.stock === state.weekly_stock && Number(row.gold_weight) === Number(state.gold_actual_weight) && row.brake_state === state.brake_state; });
     if (out.holdings) out.holdings.v6_comparison.target_pct = out.target_pct.slice();
     out.source.name = base.source.name + " · 页面打开时重算";
-    out.source.live_feed = "交易日20:30后或下次打开页面时，按东方财富正式复权净值在浏览器内从已确认快照逐日重算；不依赖个人电脑开机。";
-    return { dashboard: out, updated: true, latest: latest, today: today, note: latest === today ? "已更新至今日收盘确认" : "已更新至最近收盘确认" };
+    out.source.live_feed = "交易日" + (base.schedule.time || "17:00") + "后或下次打开页面时，按东方财富正式复权净值在浏览器内从已确认快照逐日重算；不依赖个人电脑开机。";
+    return { dashboard: out, updated: true, latest: latest, today: today, expected_trading_date: expectedTradingDate, waiting_for_today: waitingForToday, pending_schedule: pendingSchedule, note: waitingForToday ? "已到确认时间，等待今日正式净值" : (pendingSchedule ? "尚未到今日确认时间" : (latest === today ? "已更新至今日收盘确认" : "已更新至最近收盘确认")) };
   }
 
   async function compute(bundle) {
