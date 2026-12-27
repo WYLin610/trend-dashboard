@@ -669,11 +669,7 @@
   function renderLower(data) {
     return '<section class="lower-grid">' +
       '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">04</span>状态轨迹 / TIMELINE</div><h2>信号与提醒</h2></div><span class="tiny-chip">信号仅记录确认变化</span></div>' +
-      '<div class="timeline-news-grid"><article class="panel lower-panel"><ol class="timeline">' + renderTimeline(data) + '</ol></article>' + renderNewsCard() + '</div></div>' +
-      '<div class="lower-column"><div class="section-head"><div><div class="eyebrow"><span class="idx">05</span>计算口径 / BASIS</div><h2>这份状态怎么来的</h2></div><span class="tiny-chip">页面打开时自动重算</span></div>' +
-      '<article class="panel lower-panel"><div class="basis-list"><div class="basis-row"><span class="basis-no">01</span><div><strong>复权总回报，不是普通价格</strong><span>以净值日增长率连乘，含分红再投；点位仅用于比例与回撤，不是ETF报价或永久触发价。</span></div></div>' +
-      '<div class="basis-row"><span class="basis-no">02</span><div><strong>只用正式收盘数据</strong><span>周末与节假日不生成信号；数据未更新就标未确认。所有执行都在确认后的下一交易日收盘。</span></div></div>' +
-      '<div class="basis-row"><span class="basis-no">03</span><div><strong>六类规则，只落在一张目标表</strong><span>优先级：正式股票周频ON ＞ 修复试探 ＞ OFF防守。创业板倾斜仅股票ON且止跌正常时启用；修复试探仅股票OFF、止跌正常且连续3日满足条件时启用。黄金实际权重按周度复核在三档5%／15%／25%间移动，每周最多调10个百分点，目标档由周频信号决定：偏强25%、偏弱5%，债吸收黄金差额。红利低波自保仅在股票OFF、未试探、止跌正常且低波自身DD20≤−10%时减半，差额入债；自身恢复后回补。</span></div></div></div></article></div></section>';
+      '<div class="timeline-news-grid"><article class="panel lower-panel"><ol class="timeline">' + renderTimeline(data) + '</ol></article>' + renderNewsCard() + '</div></div></section>';
   }
 
   function tableRow(row, data) {
