@@ -88,7 +88,7 @@
       if (!window.PortfolioEngine) throw new Error("重算组件未加载");
       const result = await window.PortfolioEngine.compute(currentBundle);
       if (!sessionKey) return;
-      const title = result.updated ? "已重算至最新收盘" : "云端已同步";
+      const title = result.waiting_for_today ? "等待今日正式净值" : (result.pending_schedule ? "等待今日确认时间" : (result.updated ? "已重算至最新收盘" : "云端已同步"));
       renderDashboard(result.dashboard, title, "每60秒自动重算 · " + result.note);
     } catch (error) {
       if (!sessionKey) return;
