@@ -156,7 +156,9 @@
       const confirm = cal.isLastWeek(d);
       if (confirm) {
         const sm = side(stock, si, fS), gm = side(gold, gi, fG);
-        const ns = weekly(state.weekly_stock, sm, "股票周频"), ng = weekly(state.weekly_gold, gm, "黄金周频");
+        const ns = weekly(state.weekly_stock, sm, "股票周频");
+        const ngRaw = weekly(state.weekly_gold, gm, "黄金周频");
+        const ng = [ngRaw[0], ngRaw[1].map(function (reason) { return reason.replace("黄金周频OFF→ON：", "黄金信号转强（目标25%）：").replace("黄金周频ON→OFF：", "黄金信号转弱（目标5%）："); })];
         reasons.push.apply(reasons, ns[1]); reasons.push.apply(reasons, ng[1]);
         state.weekly_stock = ns[0]; state.weekly_gold = ng[0];
         state.weekly_stock_effective = ns[0] === "ON" ? 1 : 0; state.weekly_gold_effective = ng[0] === "ON" ? 1 : 0;
@@ -167,7 +169,7 @@
         else if (newGoldActual > desiredGold) newGoldActual = Math.max(desiredGold, newGoldActual - 10);
         if (newGoldActual !== oldGoldActual) {
           state.gold_actual_weight = newGoldActual;
-          reasons.push("黄金平滑：实际目标仓位" + oldGoldActual + "%→" + newGoldActual + "%（信号" + state.weekly_gold + "，最终目标" + desiredGold + "%，每次周度复核最多调整10个百分点）");
+          reasons.push("黄金三档平滑：实际目标仓位" + oldGoldActual + "%→" + newGoldActual + "%（周频信号" + (state.weekly_gold === "ON" ? "偏强" : "偏弱") + "，最终目标档" + desiredGold + "%，每次周度复核最多调整10个百分点）");
         }
       }
       const bm = brakeMetrics(stock, si, fS);
